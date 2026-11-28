@@ -75,7 +75,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/movies/**", "/genres/**", "/countries/**",
-                                "/genres", "/countries", "/episodes/**",
+                                "/genres", "/countries", "/episodes/**", "/banners/**",
+                                "/collections/**", "/people/**",
                                 "/actuator/health").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(

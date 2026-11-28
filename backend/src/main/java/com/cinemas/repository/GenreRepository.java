@@ -7,6 +7,8 @@ import java.util.Optional;
 
 public interface GenreRepository extends JpaRepository<Genre, Integer> {
     Optional<Genre> findBySlug(String slug);
+    boolean existsByNameIgnoreCase(String name);
+    boolean existsBySlug(String slug);
 }
 
 

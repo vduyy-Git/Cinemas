@@ -34,22 +34,30 @@ Hibernate chạy `ddl-auto=validate`: schema cần tồn tại và không bị �
 - `GET /movies?q=&type=movie|series&year=&countryId=&page=0&size=20` — tìm kiếm, lọc và phân trang phim công khai.
 - `GET /movies/{slug}` — chi tiết phim đang công khai hoặc sắp chiếu.
 - `GET /genres`, `GET /countries` — danh mục.
+- `GET /banners` — banner đang bật.
+- `GET /collections`, `GET /collections/{slug}`, `GET /collections/{slug}/movies` — bộ sưu tập và phim trong bộ sưu tập.
+- `GET /people`, `GET /people/{slug}`, `GET /movies/{movieId}/people`, `GET /movies/{movieId}/genres` — người và thông tin ê-kíp/thể loại của phim.
 - `GET /movies/{movieId}/episodes`, `GET /episodes/{episodeId}/playback` — tập, nguồn phát đang hoạt động và phụ đề của phim đã phát hành.
+- `GET /movies/{movieId}/comments/{commentId}/likes` — số lượt thích; `PUT/DELETE` cùng đường dẫn để thích/bỏ thích (cần đăng nhập).
 - `GET /movies/{movieId}/comments`, `POST /movies/{movieId}/comments`, `DELETE /movies/{movieId}/comments/{commentId}` — bình luận phân trang; người dùng chỉ xóa bình luận của mình.
 - `POST /reports`, `GET/PATCH /admin/reports` — gửi báo cáo, nhân viên xử lý trạng thái.
 - `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read` — thông báo riêng của tài khoản.
 - `GET /me/favorites`, `POST/DELETE /me/favorites/{movieId}` — danh sách yêu thích.
 - `PUT /me/ratings/{movieId}` với `{ "score": 1..10 }` — đánh giá (DB trigger cập nhật điểm trung bình).
 - `GET /me/watch-history`, `PUT /me/watch-history/{episodeId}` — lưu tiến độ xem.
+- `GET/PATCH /me/profile` — xem và cập nhật hồ sơ của tài khoản đang đăng nhập.
 - `GET /actuator/health` — health check.
 - `POST /movies`, `PUT /movies/{id}` — admin/moderator tạo và cập nhật phim.
 - `DELETE /movies/{id}` — chỉ admin xóa phim.
+- `POST/PUT/DELETE /genres`, `/countries`, `/people`, `/banners`, `/collections` — quản lý danh mục, người, banner và bộ sưu tập (admin/moderator; xóa chỉ admin).
+- `/collections/{id}/movies` và `/movies/{id}/genres`, `/movies/{id}/people` — quản lý các quan hệ phim trong bộ sưu tập, thể loại và ê-kíp (admin/moderator).
+- `/admin/movies/{id}/seasons`, `/admin/movies/{id}/episodes`, `/admin/episodes/{id}/sources`, `/admin/episodes/{id}/subtitles` — quản lý mùa, tập, nguồn phát và phụ đề (admin/moderator).
 
 API trả dữ liệu theo dạng `{ success, message, data, timestamp }`; danh sách phim dùng `Page` của Spring Data. Gửi access token Supabase qua `Authorization: Bearer <access-token>` cho thao tác quản trị.
 
 ## Database và model
 
-`datasql/table.sql` là nguồn schema PostgreSQL/Supabase (21 bảng, enum, trigger, index và RLS). Các entity JPA ánh xạ vào schema đó. Backend hiện có catalog phim, playback, bình luận, báo cáo, thông báo, yêu thích, đánh giá và lịch sử xem. Banners, bộ sưu tập và CRUD quản trị sâu cho danh mục/tập/video chưa có API nghiệp vụ.
+`datasql/table.sql` là nguồn schema PostgreSQL/Supabase (21 bảng, enum, trigger, index và RLS). Các entity JPA ánh xạ vào schema đó. Backend hiện có API cho catalog, banner, bộ sưu tập, người/ê-kíp, mùa/tập/video/phụ đề, bình luận và lượt thích, báo cáo, thông báo, hồ sơ, yêu thích, đánh giá và lịch sử xem. Các controller chỉ nhận HTTP request, gọi service tương ứng; service xử lý nghiệp vụ rồi truy cập repository.
 
 ## Kiểm tra
 
