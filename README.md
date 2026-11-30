@@ -62,3 +62,63 @@ API trả dữ liệu theo dạng `{ success, message, data, timestamp }`; danh 
 ## Kiểm tra
 
 Từ thư mục `backend`, dùng `./mvnw.cmd -DskipTests compile` để biên dịch. Khởi chạy ứng dụng cần database đã cài schema và đủ biến môi trường ở trên.
+
+
+## FRONTEND
+
+frontend/
+├── public/                     # Tài nguyên tĩnh (favicon, logo, ảnh mặc định khi lỗi)
+│   └── favicon.ico
+├── src/
+│   ├── api/                    # Cấu hình gọi API (Axios) & định nghĩa các endpoint
+│   │   ├── axiosClient.js      # Cấu hình baseURL, interceptor gắn token đăng nhập
+│   │   ├── movieApi.js         # Các hàm gọi API phim (lấy danh sách, chi tiết, tìm kiếm)
+│   │   └── authApi.js          # Các hàm gọi API đăng nhập, đăng ký, Google OAuth
+│   │
+│   ├── assets/                 # Hình ảnh, icon SVG cục bộ được import trực tiếp vào code
+│   │
+│   ├── components/             # Các thành phần giao diện tái sử dụng
+│   │   ├── ui/                 # Các component gốc của Shadcn UI (Button, Dialog, Input...)
+│   │   ├── common/             # Thành phần dùng chung toàn web (Navbar, Footer, Loading, Pagination)
+│   │   ├── home/               # Thành phần riêng của trang chủ (HeroBanner, MovieRowSlider, RankingList)
+│   │   └── movie/              # Thành phần liên quan tới phim (MovieCard, VideoPlayer, EpisodeList, CommentBox)
+│   │
+│   ├── constants/              # Các hằng số cố định (thể loại phim, quốc gia, năm phát hành, key localStorage)
+│   │
+│   ├── hooks/                  # Custom Hooks (kết hợp React Query để lấy và cache dữ liệu)
+│   │   ├── useMovies.js        # Hook lấy danh sách phim, chi tiết phim
+│   │   └── useDebounce.js      # Hook trì hoãn gõ tìm kiếm (tránh gọi API liên tục khi đang gõ)
+│   │
+│   ├── layouts/                # Khung bố cục (Layout) bao bọc các trang
+│   │   ├── MainLayout.jsx      # Layout chính (có Navbar ở trên, nội dung ở giữa, Footer ở dưới)
+│   │   └── AuthLayout.jsx      # Layout gọn cho trang Đăng nhập / Đăng ký (không cần Navbar/Footer)
+│   │
+│   ├── lib/                    # Cấu hình thư viện bên thứ 3
+│   │   ├── utils.js            # Chứa hàm cn() của Shadcn
+│   │   └── queryClient.js      # Cấu hình mặc định cho @tanstack/react-query
+│   │
+│   ├── pages/                  # Các trang (màn hình) chính của website
+│   │   ├── HomePage.jsx        # Trang chủ (chứa HeroBanner + MovieSections)
+│   │   ├── MovieDetailPage.jsx # Trang thông tin chi tiết phim (tổng quan, diễn viên, nút Xem phim)
+│   │   ├── WatchPage.jsx       # Trang xem phim chính (chứa VideoPlayer .m3u8, chọn tập, bình luận)
+│   │   ├── FilterPage.jsx      # Trang lọc phim theo thể loại / quốc gia / tìm kiếm
+│   │   ├── ProfilePage.jsx     # Trang cá nhân (tủ phim yêu thích, lịch sử đã xem)
+│   │   └── NotFoundPage.jsx    # Trang báo lỗi 404
+│   │
+│   ├── routes/                 # Cấu hình định tuyến (React Router)
+│   │   └── AppRoutes.jsx       # Khai báo đường dẫn URL (/, /phim/:slug, /xem-phim/:slug...)
+│   │
+│   ├── store/                  # Quản lý State toàn cục bằng Zustand
+│   │   ├── useAuthStore.js     # Lưu thông tin user đang đăng nhập, token
+│   │   └── usePlayerStore.js   # Lưu trạng thái trình phát (tập đang xem, lịch sử xem dở)
+│   │
+│   ├── utils/                  # Các hàm xử lý logic nhỏ (format thời lượng phim, xử lý link ảnh)
+│   │
+│   ├── App.jsx                 # Component gốc (bọc QueryClientProvider, Toaster thông báo, AppRoutes)
+│   ├── index.css               # File CSS gốc cấu hình Tailwind v4 & biến màu Dark Mode
+│   └── main.jsx                # Điểm khởi chạy của ứng dụng React
+│
+├── .env                        # Lưu biến môi trường (VD: VITE_API_URL, VITE_GOOGLE_CLIENT_ID)
+├── index.html                  # File HTML gốc (gắn class="dark")
+├── package.json
+└── vite.config.js
