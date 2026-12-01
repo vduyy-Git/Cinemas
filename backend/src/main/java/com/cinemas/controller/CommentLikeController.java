@@ -1,33 +1,43 @@
 package com.cinemas.controller;
 
-import java.util.UUID;
-import org.springframework.http.HttpStatus;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
 import com.cinemas.dtoresponse.ApiResponse;
 import com.cinemas.service.CommentLikeService;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/movies/{movieId}/comments/{commentId}/likes")
+@RequestMapping("/comments/{commentId}/likes")
 public class CommentLikeController {
     private final CommentLikeService service;
-    public CommentLikeController(CommentLikeService service) { this.service=service; }
-    @GetMapping public ApiResponse<Long> count(@PathVariable Long movieId,@PathVariable Long commentId) {
-        return ApiResponse.success(service.count(movieId, commentId));
+
+    public CommentLikeController(CommentLikeService service) {
+        this.service = service;
     }
-    @PutMapping @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void like(@AuthenticationPrincipal Jwt jwt,@PathVariable Long movieId,@PathVariable Long commentId) {
-        service.like(UUID.fromString(jwt.getSubject()),movieId,commentId);
+
+    @GetMapping
+    public ApiResponse<Long> count(@PathVariable Long commentId) {
+        return ApiResponse.success(service.count(commentId));
     }
-    @DeleteMapping @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void unlike(@AuthenticationPrincipal Jwt jwt,@PathVariable Long movieId,@PathVariable Long commentId) {
-        service.unlike(UUID.fromString(jwt.getSubject()),movieId,commentId);
+
+    @GetMapping("/me")
+    @PreAuthorize("isAuthenticated()")
+    public ApiResponse<Boolean> isLiked(@AuthenticationPrincipal Jwt jwt, @PathVariable Long commentId) {
+        return ApiResponse.success(service.isLiked(jwt.getSubject(), commentId));
+    }
+
+    @PutMapping
+    @PreAuthorize("isAuthenticated()")
+    public ApiResponse<Void> like(@AuthenticationPrincipal Jwt jwt, @PathVariable Long commentId) {
+        service.like(jwt.getSubject(), commentId);
+        return ApiResponse.success("Comment liked");
+    }
+
+    @DeleteMapping
+    @PreAuthorize("isAuthenticated()")
+    public ApiResponse<Void> unlike(@AuthenticationPrincipal Jwt jwt, @PathVariable Long commentId) {
+        service.unlike(jwt.getSubject(), commentId);
+        return ApiResponse.success("Comment unliked");
     }
 }

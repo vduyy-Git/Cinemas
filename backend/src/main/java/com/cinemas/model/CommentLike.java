@@ -10,12 +10,12 @@ import lombok.*;
 @NoArgsConstructor
 public class CommentLike {
     @Id
-    @ManyToOne(fetch=FetchType.LAZY)
-    @JoinColumn(name="user_id")
+    @ManyToOne(fetch=FetchType.LAZY, optional=false)
+    @JoinColumn(name="user_id", nullable=false)
     private Profile user;
     @Id
-    @ManyToOne(fetch=FetchType.LAZY)
-    @JoinColumn(name="comment_id")
+    @ManyToOne(fetch=FetchType.LAZY, optional=false)
+    @JoinColumn(name="comment_id", nullable=false)
     private Comment comment;
 }
 

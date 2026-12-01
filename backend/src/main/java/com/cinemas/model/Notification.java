@@ -1,29 +1,37 @@
 package com.cinemas.model;
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+
 @Entity
-@Table(name="notifications")
-@Getter
-@Setter
-@NoArgsConstructor
+@Table(name = "notifications")
+@Getter @Setter @NoArgsConstructor
 public class Notification {
-    @Id
-    @GeneratedValue(strategy=GenerationType.IDENTITY)
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    @ManyToOne(fetch=FetchType.LAZY, optional=false)
-    @JoinColumn(name="user_id", nullable=false)
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
     private Profile user;
-    @Column(name="title", nullable=false)
+
+    @Column(nullable = false)
     private String title;
-    @Column(name="body")
+
     private String body;
-    @Column(name="link")
+
     private String link;
-    @Column(name="is_read", nullable=false)
+
+    @Column(name = "is_read", nullable = false)
     private boolean read;
-    @Column(name="created_at", nullable=false)
+
+    @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
+
+    @PrePersist
+    void setCreatedAt() {
+        if (createdAt == null) createdAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
 }
-
-

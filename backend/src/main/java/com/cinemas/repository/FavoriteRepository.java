@@ -10,9 +10,11 @@ import java.util.UUID;
 public interface FavoriteRepository extends JpaRepository<Favorite, FavoriteId> {
     List<Favorite> findByUser_IdOrderByCreatedAtDesc(UUID userId);
 
-    boolean existsByUser_IdAndMovie_Id(UUID userId, Long movieId);
+    boolean existsByUser_IdAndMovieSlug(UUID userId, String movieSlug);
 
-    void deleteByUser_IdAndMovie_Id(UUID userId, Long movieId);
+    void deleteByUser_IdAndMovieSlug(UUID userId, String movieSlug);
+
+    List<Favorite> findByMovieSlugOrderByCreatedAtDesc(String movieSlug);
 }
 
 

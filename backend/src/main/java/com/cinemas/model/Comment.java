@@ -1,34 +1,43 @@
 package com.cinemas.model;
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+
 @Entity
-@Table(name="comments")
-@Getter
-@Setter
-@NoArgsConstructor
+@Table(name = "comments")
+@Getter @Setter @NoArgsConstructor
 public class Comment {
-    @Id
-    @GeneratedValue(strategy=GenerationType.IDENTITY)
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    @ManyToOne(fetch=FetchType.LAZY, optional=false)
-    @JoinColumn(name="user_id", nullable=false)
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
     private Profile user;
-    @ManyToOne(fetch=FetchType.LAZY, optional=false)
-    @JoinColumn(name="movie_id", nullable=false)
-    private Movie movie;
-    @ManyToOne(fetch=FetchType.LAZY)
-    @JoinColumn(name="episode_id")
-    private Episode episode;
-    @ManyToOne(fetch=FetchType.LAZY)
-    @JoinColumn(name="parent_id")
+
+    @Column(name = "movie_slug", nullable = false)
+    private String movieSlug;
+
+    @Column(name = "episode_slug")
+    private String episodeSlug;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_id")
     private Comment parent;
-    @Column(name="content", nullable=false)
+
+    @Column(nullable = false, length = 2000)
     private String content;
-    @Column(name="is_hidden", nullable=false)
+
+    @Column(name = "is_hidden", nullable = false)
     private boolean hidden;
-    @Column(name="created_at", nullable=false)
+
+    @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
+
+    @PrePersist
+    void setCreatedAt() {
+        if (createdAt == null) createdAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
 }
-
-

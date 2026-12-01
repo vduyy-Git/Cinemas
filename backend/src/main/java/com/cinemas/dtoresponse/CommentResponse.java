@@ -1,15 +1,17 @@
 package com.cinemas.dtoresponse;
 
+import com.cinemas.model.Comment;
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import com.cinemas.model.Comment;
 
-public record CommentResponse(Long id, Long movieId, Long episodeId, Long parentId, UUID userId,
-        String displayName, String content, OffsetDateTime createdAt) {
+public record CommentResponse(Long id, UUID userId, String username, String displayName, String avatarUrl,
+        String movieSlug, String episodeSlug, Long parentId, String content, boolean hidden,
+        OffsetDateTime createdAt) {
     public static CommentResponse from(Comment value) {
-        return new CommentResponse(value.getId(), value.getMovie().getId(),
-                value.getEpisode() == null ? null : value.getEpisode().getId(),
-                value.getParent() == null ? null : value.getParent().getId(), value.getUser().getId(),
-                value.getUser().getDisplayName(), value.getContent(), value.getCreatedAt());
+        var user = value.getUser();
+        return new CommentResponse(value.getId(), user.getId(), user.getUsername(), user.getDisplayName(),
+                user.getAvatarUrl(), value.getMovieSlug(), value.getEpisodeSlug(),
+                value.getParent() == null ? null : value.getParent().getId(), value.getContent(),
+                value.isHidden(), value.getCreatedAt());
     }
 }

@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useParams, useSearchParams, useNavigate, Link } from "react-router";
 import { MediaPlayer, MediaProvider, Poster } from "@vidstack/react";
 import { DefaultVideoLayout, defaultLayoutIcons } from "@vidstack/react/player/layouts/default";
@@ -17,6 +18,9 @@ import {
     ChevronDown,
 } from "lucide-react";
 import { useMovieDetail } from "../hooks/useMovies";
+import { useAuth } from "../context/AuthContext";
+import { accountApi } from "../api/accountApi";
+import { MovieBusinessPanel } from "../components/watch/MovieBusinessPanel";
 
 export function WatchPage() {
     const { slug } = useParams();
@@ -27,6 +31,10 @@ export function WatchPage() {
     const [selectedServerIdx, setSelectedServerIdx] = useState(0);
     const [isCropFill, setIsCropFill] = useState(true); // Phủ kín 100% khung hình, bỏ 2 dải đen trên dưới
     const [showOverlay, setShowOverlay] = useState(true);
+    const [durationSeconds, setDurationSeconds] = useState(0);
+    const currentTimeRef = useRef(0);
+    const lastSavedSecondRef = useRef(0);
+    const { user } = useAuth();
 
     const movie = data?.movie;
     const episodes = data?.episodes || [];
@@ -43,10 +51,62 @@ export function WatchPage() {
         );
     }, [serverEpisodes, currentEpisodeSlug]);
 
+    const savedHistory = useQuery({
+        queryKey: ["watch-history-resume", user?.id, movie?.slug],
+        queryFn: accountApi.watchHistory.list,
+        enabled: Boolean(user && movie?.slug),
+        staleTime: 1000 * 30,
+    });
+    const savedEntry = savedHistory.data?.find((entry) => entry.movieSlug === movie?.slug);
+    const resumeSeconds = savedEntry && currentEpisode && savedEntry.episodeSlug === currentEpisode.slug && !savedEntry.completed
+        ? savedEntry.progressSeconds || 0
+        : 0;
+
+    const saveWatchHistory = useCallback(async (progressSeconds, duration = durationSeconds) => {
+        if (!user || !movie || !currentEpisode || progressSeconds < 1) return;
+        const seconds = Math.max(0, Math.floor(progressSeconds));
+        try {
+            await accountApi.watchHistory.save({
+                movieSlug: movie.slug,
+                movieTitle: movie.name || movie.origin_name || movie.slug,
+                posterUrl: movie.poster_url || movie.thumb_url || null,
+                episodeSlug: currentEpisode.slug || "full",
+                episodeName: currentEpisode.name || null,
+                progressSeconds: seconds,
+                durationSeconds: duration > 0 ? Math.floor(duration) : 0,
+            });
+        } catch {
+            // Playback should keep running if history recording is unavailable.
+        }
+    }, [user, movie, currentEpisode, durationSeconds]);
+
+    const handleTimeUpdate = (detail) => {
+        const seconds = Math.floor(detail?.currentTime || 0);
+        currentTimeRef.current = seconds;
+        if (user && seconds - lastSavedSecondRef.current >= 30) {
+            lastSavedSecondRef.current = seconds;
+            void saveWatchHistory(seconds);
+        }
+    };
+
+    const saveOnPause = () => {
+        const seconds = currentTimeRef.current;
+        if (user && seconds > lastSavedSecondRef.current) {
+            lastSavedSecondRef.current = seconds;
+            void saveWatchHistory(seconds);
+        }
+    };
+
     useEffect(() => {
         setSelectedServerIdx(0);
         window.scrollTo({ top: 0, behavior: "smooth" });
     }, [slug]);
+
+    useEffect(() => {
+        currentTimeRef.current = 0;
+        lastSavedSecondRef.current = 0;
+        setDurationSeconds(0);
+    }, [slug, currentEpisode?.slug]);
 
     // Tự động ẩn thanh tiêu đề nổi sau 3.5s nếu không di chuột
     useEffect(() => {
@@ -169,12 +229,20 @@ export function WatchPage() {
 
                 {/* Trình phát Video */}
                 {streamUrl ? (
+                    user && savedHistory.isLoading ? (
+                        <div className="grid h-full place-items-center text-sm text-zinc-400">Đang tải vị trí xem...</div>
+                    ) : (
                     <MediaPlayer
-                        key={streamUrl}
+                        key={`${currentEpisode?.slug || "full"}:${streamUrl}`}
                         title={`${movie.name} - ${currentEpisode?.name || ""}`}
                         src={streamUrl}
+                        currentTime={resumeSeconds}
                         autoPlay
                         playsInline
+                        onTimeUpdate={handleTimeUpdate}
+                        onDurationChange={(duration) => setDurationSeconds(Math.floor(duration || 0))}
+                        onPause={saveOnPause}
+                        onEnded={() => void saveWatchHistory(durationSeconds || currentTimeRef.current, durationSeconds)}
                         className={`w-full h-full ${isCropFill ? "[&_video]:object-cover" : "[&_video]:object-contain"
                             }`}
                     >
@@ -189,10 +257,20 @@ export function WatchPage() {
                         </MediaProvider>
                         <DefaultVideoLayout icons={defaultLayoutIcons} />
                     </MediaPlayer>
+                    )
                 ) : embedUrl ? (
-                    <iframe
+                    user && savedHistory.isLoading ? (
+                        <div className="grid h-full place-items-center text-sm text-zinc-400">Đang tải lịch sử xem...</div>
+                    ) : <iframe
                         src={embedUrl}
                         title={movie.name}
+                        onLoad={() => {
+                            if (!user) return;
+                            const savedSeconds = savedEntry?.episodeSlug === currentEpisode?.slug
+                                ? savedEntry.progressSeconds
+                                : 0;
+                            void saveWatchHistory(Math.max(1, savedSeconds || 0), savedEntry?.durationSeconds || 0);
+                        }}
                         allowFullScreen
                         className="w-full h-full border-0"
                     />
@@ -343,6 +421,7 @@ export function WatchPage() {
                     </div>
                 </div>
             </div>
+            <MovieBusinessPanel movie={movie} currentEpisode={currentEpisode} />
         </div>
     );
 }

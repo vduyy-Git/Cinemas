@@ -1,7 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router";
-import { Search, User, Home, Tv, Baby } from "lucide-react";
+import { Search, User, Home, Tv, Baby, LogOut } from "lucide-react";
 import { NAV_MAIN_LINKS, NAV_SUB_CATEGORIES } from "../../constants/moviesData";
+import { useAuth } from "../../context/AuthContext";
+import { accountApi, getApiErrorMessage } from "../../api/accountApi";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { movieApi } from "../../api/movieApi";
 
 const ICON_MAP = {
     Home: Home,
@@ -12,6 +17,33 @@ const ICON_MAP = {
 export function Navbar() {
     const [isScrolled, setIsScrolled] = useState(false);
     const location = useLocation();
+    const { user, role, signOut } = useAuth();
+    const queryClient = useQueryClient();
+    const unreadCount = useQuery({
+        queryKey: ["notification-unread-count"],
+        queryFn: accountApi.notifications.unreadCount,
+        enabled: Boolean(user),
+    });
+    const genres = useQuery({
+        queryKey: ["movie-genres"],
+        queryFn: movieApi.getGenres,
+        staleTime: 30 * 60_000,
+    });
+    const availableGenres = new Map((genres.data || []).map((genre) => [genre.slug, genre.name]));
+    const subCategories = NAV_SUB_CATEGORIES.map((category) => ({
+        ...category,
+        label: availableGenres.get(category.slug) || category.label,
+    }));
+
+    const handleSignOut = async () => {
+        try {
+            await signOut();
+            queryClient.clear();
+            toast.success("Đã đăng xuất.");
+        } catch (error) {
+            toast.error(getApiErrorMessage(error, "Không thể đăng xuất."));
+        }
+    };
 
     useEffect(() => {
         const handleScroll = () => {
@@ -66,20 +98,30 @@ export function Navbar() {
                     >
                         <Search className="w-5 h-5" />
                     </Link>
-                    <Link
-                        to="/login"
-                        className="p-1.5 rounded-full border border-zinc-500 text-zinc-200 hover:text-white hover:border-white transition"
-                        title="Tài khoản"
-                    >
-                        <User className="w-5 h-5" />
-                    </Link>
+                    {user ? (
+                        <>
+                            {(role === "admin" || role === "moderator") && <Link to="/admin" className="text-xs text-amber-300 hover:text-amber-200">Quản trị</Link>}
+                            <Link to="/account" className="relative inline-flex items-center gap-2 rounded-full border border-zinc-500 px-3 py-1.5 text-xs text-zinc-200 transition hover:border-emerald-400 hover:text-white" title="Tài khoản">
+                                <User className="h-4 w-4" />
+                                <span className="hidden sm:inline">Tài khoản</span>
+                                {unreadCount.data > 0 && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-amber-300 px-1 text-[10px] font-bold text-zinc-950">{unreadCount.data > 9 ? "9+" : unreadCount.data}</span>}
+                            </Link>
+                            <button onClick={handleSignOut} className="p-2 text-zinc-400 transition hover:text-red-300" title="Đăng xuất" aria-label="Đăng xuất">
+                                <LogOut className="h-4 w-4" />
+                            </button>
+                        </>
+                    ) : (
+                        <Link to="/login" className="p-1.5 rounded-full border border-zinc-500 text-zinc-200 hover:text-white hover:border-white transition" title="Tài khoản">
+                            <User className="w-5 h-5" />
+                        </Link>
+                    )}
                 </div>
             </div>
 
             {/* Sub-menu thể loại (Tự ẩn gọn khi người dùng cuộn xuống để tiết kiệm diện tích) */}
             {!isScrolled && (
                 <div className="hidden lg:flex items-center gap-4 mt-3 pl-28 text-xs text-zinc-300">
-                    {NAV_SUB_CATEGORIES.map((cat, idx) => (
+                    {subCategories.map((cat, idx) => (
                         <div key={cat.slug} className="flex items-center gap-4">
                             <Link to={`/the-loai/${cat.slug}`} className="hover:text-white transition">
                                 {cat.label}

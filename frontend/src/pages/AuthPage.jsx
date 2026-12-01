@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Mail, Lock, Eye, EyeOff, User } from "lucide-react";
 import { toast } from "sonner";
 import { AuthLayout } from "../layouts/AuthLayout";
+import { supabase } from "../lib/supabase";
 
 const createAuthSchema = (isRegister) =>
     z.object({
@@ -23,10 +24,12 @@ export function AuthPage() {
     const [isRegister, setIsRegister] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const navigate = useNavigate();
+    const location = useLocation();
 
     const {
         register,
         handleSubmit,
+        getValues,
         reset,
         formState: { errors, isSubmitting, isValid },
     } = useForm({
@@ -34,19 +37,75 @@ export function AuthPage() {
         mode: "onChange",
     });
 
-    const onSubmit = async (data) => {
-        await new Promise((resolve) => setTimeout(resolve, 600));
-        console.log("Form Data:", { mode: isRegister ? "register" : "login", ...data });
-        toast.success(
-            isRegister
-                ? "Đăng ký tài khoản thành công!"
-                : "Đăng nhập thành công! Chào mừng trở lại CineON."
-        );
-        navigate("/");
+    const onSubmit = async ({ fullName, email, password }) => {
+        if (!supabase) {
+            toast.error("Hãy cấu hình VITE_SUPABASE_URL và VITE_SUPABASE_PUBLISHABLE_KEY.");
+            return;
+        }
+
+        try {
+            const result = isRegister
+                ? await supabase.auth.signUp({
+                      email,
+                      password,
+                      options: { data: { full_name: fullName } },
+                  })
+                : await supabase.auth.signInWithPassword({ email, password });
+
+            if (result.error) {
+                toast.error(result.error.message);
+                return;
+            }
+
+            if (isRegister && !result.data.session) {
+                toast.success("Kiểm tra email để xác nhận tài khoản.");
+                return;
+            }
+
+            toast.success(isRegister ? "Đăng ký thành công!" : "Đăng nhập thành công!");
+            navigate(location.state?.from || "/", { replace: true });
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Không thể kết nối Supabase.");
+        }
     };
 
-    const handleGoogleLogin = () => {
-        toast.info("Đang kết nối với tài khoản Google...");
+    const handleGoogleLogin = async () => {
+        if (!supabase) {
+            toast.error("Hãy cấu hình thông tin Supabase trước.");
+            return;
+        }
+        try {
+            const { error } = await supabase.auth.signInWithOAuth({
+                provider: "google",
+                options: { redirectTo: window.location.origin },
+            });
+            if (error) toast.error(error.message);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Không thể kết nối Supabase.");
+        }
+    };
+
+    const handleForgotPassword = async () => {
+        if (!supabase) {
+            toast.error("Hãy cấu hình VITE_SUPABASE_URL và VITE_SUPABASE_PUBLISHABLE_KEY.");
+            return;
+        }
+
+        const email = getValues("email");
+        if (!email || errors.email) {
+            toast.error("Nhập email hợp lệ trước khi khôi phục mật khẩu.");
+            return;
+        }
+
+        try {
+            const { error } = await supabase.auth.resetPasswordForEmail(email, {
+                redirectTo: `${window.location.origin}/reset-password`,
+            });
+            if (error) throw error;
+            toast.success("Đã gửi liên kết đặt lại mật khẩu. Kiểm tra email của bạn.");
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Không thể gửi email khôi phục.");
+        }
     };
 
     const toggleMode = () => {
@@ -120,9 +179,7 @@ export function AuthPage() {
                             {!isRegister && (
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        toast.info("Tính năng khôi phục mật khẩu đang được phát triển")
-                                    }
+                                    onClick={handleForgotPassword}
                                     className="text-xs text-zinc-400 hover:text-emerald-400 transition cursor-pointer"
                                 >
                                     Quên mật khẩu?

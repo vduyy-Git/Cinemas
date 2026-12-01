@@ -1,27 +1,22 @@
 package com.cinemas.service;
 
-import java.util.List;
-
-import org.springframework.data.domain.Sort;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import com.cinemas.dtoresponse.BannerResponse;
 import com.cinemas.dtorequest.BannerRequest;
+import com.cinemas.dtoresponse.BannerResponse;
 import com.cinemas.exception.NotFoundException;
 import com.cinemas.model.Banner;
 import com.cinemas.repository.BannerRepository;
-import com.cinemas.repository.MovieRepository;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
 
 @Service
 @Transactional(readOnly = true)
 public class BannerService {
     private final BannerRepository banners;
-    private final MovieRepository movies;
 
-    public BannerService(BannerRepository banners, MovieRepository movies) {
+    public BannerService(BannerRepository banners) {
         this.banners = banners;
-        this.movies = movies;
     }
 
     public List<BannerResponse> active() {
@@ -29,7 +24,8 @@ public class BannerService {
     }
 
     public List<BannerResponse> all() {
-        return banners.findAll(Sort.by("sortOrder")).stream().map(BannerResponse::from).toList();
+        return banners.findAll(Sort.by(Sort.Direction.ASC, "sortOrder")).stream()
+                .map(BannerResponse::from).toList();
     }
 
     @Transactional
@@ -49,14 +45,25 @@ public class BannerService {
         banners.deleteById(id);
     }
 
-    private Banner apply(Banner banner, BannerRequest request) {
-        banner.setImageUrl(request.imageUrl().trim());
-        banner.setTitle(request.title());
-        banner.setLink(request.link());
-        banner.setSortOrder(request.sortOrder() == null ? 0 : request.sortOrder());
-        banner.setActive(request.active() == null || request.active());
-        banner.setMovie(request.movieId() == null ? null : movies.findById(request.movieId())
-                .orElseThrow(() -> new NotFoundException("Movie not found")));
-        return banner;
+    private Banner apply(Banner value, BannerRequest request) {
+        value.setMovieSlug(request.movieSlug().trim());
+        value.setTitle(request.title().trim());
+        value.setSubtitle(trimToNull(request.subtitle()));
+        value.setGenreText(trimToNull(request.genreText()));
+        value.setRankText(trimToNull(request.rankText()));
+        value.setAgeRating(request.ageRating() == null || request.ageRating().isBlank()
+                ? "T13" : request.ageRating().trim());
+        value.setDescription(trimToNull(request.description()));
+        value.setBackdropUrl(request.backdropUrl().trim());
+        value.setTrailerUrl(trimToNull(request.trailerUrl()));
+        value.setSortOrder(request.sortOrder() == null ? 0 : request.sortOrder());
+        if (request.active() != null) value.setActive(request.active());
+        return value;
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

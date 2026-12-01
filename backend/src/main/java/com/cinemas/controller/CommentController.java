@@ -1,50 +1,48 @@
 package com.cinemas.controller;
 
-import java.util.UUID;
+import com.cinemas.dtorequest.CommentRequest;
+import com.cinemas.dtoresponse.ApiResponse;
+import com.cinemas.dtoresponse.CommentResponse;
+import com.cinemas.service.CommentService;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
-import com.cinemas.dtoresponse.ApiResponse;
-import com.cinemas.dtoresponse.CommentResponse;
-import com.cinemas.dtorequest.CommentRequest;
-import com.cinemas.service.CommentService;
-import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/movies/{movieId}/comments")
 public class CommentController {
     private final CommentService service;
-    public CommentController(CommentService service) { this.service = service; }
 
-    @GetMapping
-    public ApiResponse<Page<CommentResponse>> list(@PathVariable Long movieId,
+    public CommentController(CommentService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/movies/{movieSlug}/comments")
+    public ApiResponse<Page<CommentResponse>> list(@PathVariable String movieSlug,
+            @RequestParam(required = false) String episodeSlug,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.success(service.list(movieId, page, size));
+        return ApiResponse.success(service.list(movieSlug, episodeSlug, page, size));
     }
 
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
+    @GetMapping("/comments/{parentId}/replies")
+    public ApiResponse<Page<CommentResponse>> replies(@PathVariable Long parentId,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.success(service.replies(parentId, page, size));
+    }
+
+    @PostMapping("/movies/{movieSlug}/comments")
     @PreAuthorize("isAuthenticated()")
-    public ApiResponse<CommentResponse> create(@AuthenticationPrincipal Jwt jwt, @PathVariable Long movieId,
+    public ApiResponse<CommentResponse> create(@AuthenticationPrincipal Jwt jwt, @PathVariable String movieSlug,
             @Valid @RequestBody CommentRequest request) {
-        return ApiResponse.success("Comment created", service.create(UUID.fromString(jwt.getSubject()), movieId, request));
+        return ApiResponse.success("Comment created", service.create(jwt.getSubject(), movieSlug, request));
     }
 
-    @DeleteMapping("/{commentId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @DeleteMapping("/comments/{id}")
     @PreAuthorize("isAuthenticated()")
-    public void delete(@AuthenticationPrincipal Jwt jwt, @PathVariable Long movieId, @PathVariable Long commentId) {
-        service.delete(UUID.fromString(jwt.getSubject()), movieId, commentId);
+    public ApiResponse<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        service.delete(jwt.getSubject(), id);
+        return ApiResponse.success("Comment deleted");
     }
 }

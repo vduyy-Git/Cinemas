@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Play, Info, Volume2, VolumeX, ChevronLeft, ChevronRight } from "lucide-react";
 import { HERO_MOVIES } from "../../constants/moviesData";
+import { publicApi } from "../../api/publicApi";
 
 export function HeroBanner({ movies = HERO_MOVIES }) {
     const [currentIndex, setCurrentIndex] = useState(0);
@@ -9,7 +11,29 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
     const [hasVideoError, setHasVideoError] = useState(false);
     const videoRef = useRef(null);
 
-    const currentMovie = movies[currentIndex];
+    const banners = useQuery({
+        queryKey: ["public-banners"],
+        queryFn: publicApi.activeBanners,
+        staleTime: 1000 * 60 * 5,
+    });
+    const apiMovies = (banners.data || []).map((banner) => ({
+        id: banner.id,
+        slug: banner.movieSlug,
+        title: banner.title,
+        subtitle: banner.subtitle,
+        genre: banner.genreText,
+        rank: banner.rankText,
+        ageRating: banner.ageRating,
+        description: banner.description,
+        backdrop: banner.backdropUrl,
+        videoUrl: banner.trailerUrl,
+    }));
+    const displayMovies = apiMovies.length ? apiMovies : movies;
+    const currentMovie = displayMovies[currentIndex];
+
+    useEffect(() => {
+        if (currentIndex >= displayMovies.length) setCurrentIndex(0);
+    }, [currentIndex, displayMovies.length]);
 
     useEffect(() => {
         setHasVideoError(false);
@@ -24,11 +48,11 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
 
 
     const handlePrev = () => {
-        setCurrentIndex((prev) => (prev === 0 ? movies.length - 1 : prev - 1));
+        setCurrentIndex((prev) => (prev === 0 ? displayMovies.length - 1 : prev - 1));
     };
 
     const handleNext = () => {
-        setCurrentIndex((prev) => (prev + 1) % movies.length);
+        setCurrentIndex((prev) => (prev + 1) % displayMovies.length);
     };
 
     if (!currentMovie) return null;
@@ -130,7 +154,7 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
 
                 <div className="flex items-center gap-4">
                     <div className="flex items-center gap-1.5">
-                        {movies.map((movie, idx) => (
+                        {displayMovies.map((movie, idx) => (
                             <button
                                 key={movie.id}
                                 onClick={() => setCurrentIndex(idx)}

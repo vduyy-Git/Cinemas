@@ -1,28 +1,34 @@
 package com.cinemas.model;
 import com.cinemas.keys.RatingId;
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+
 @Entity
-@Table(name="ratings")
+@Table(name = "ratings")
 @IdClass(RatingId.class)
-@Getter
-@Setter
-@NoArgsConstructor
+@Getter @Setter @NoArgsConstructor
 public class Rating {
     @Id
-    @ManyToOne(fetch=FetchType.LAZY)
-    @JoinColumn(name="user_id")
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
     private Profile user;
+
     @Id
-    @ManyToOne(fetch=FetchType.LAZY)
-    @JoinColumn(name="movie_id")
-    private Movie movie;
-    @Column(name="score", nullable=false)
+    @Column(name = "movie_slug", nullable = false)
+    private String movieSlug;
+
+    @Column(nullable = false)
     private Short score;
-    @Column(name="created_at", nullable=false)
+
+    @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
+
+    @PrePersist
+    void setCreatedAt() {
+        if (createdAt == null) createdAt = OffsetDateTime.now(ZoneOffset.UTC);
+    }
 }
-
-
-

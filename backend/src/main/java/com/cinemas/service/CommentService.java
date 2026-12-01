@@ -1,84 +1,92 @@
 package com.cinemas.service;
 
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
-import java.util.UUID;
-
+import com.cinemas.dtorequest.CommentRequest;
+import com.cinemas.dtoresponse.CommentResponse;
+import com.cinemas.enums.UserRole;
+import com.cinemas.exception.BadRequestException;
+import com.cinemas.exception.ForBiddenException;
+import com.cinemas.exception.NotFoundException;
+import com.cinemas.model.Comment;
+import com.cinemas.repository.CommentRepository;
+import com.cinemas.repository.ProfileRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import com.cinemas.dtoresponse.CommentResponse;
-import com.cinemas.dtorequest.CommentRequest;
-import com.cinemas.exception.ForBiddenException;
-import com.cinemas.exception.NotFoundException;
-import com.cinemas.model.Comment;
-import com.cinemas.repository.CommentRepository;
-import com.cinemas.repository.EpisodeRepository;
-import com.cinemas.repository.MovieRepository;
-import com.cinemas.repository.ProfileRepository;
+import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
 public class CommentService {
     private final CommentRepository comments;
-    private final MovieRepository movies;
-    private final EpisodeRepository episodes;
     private final ProfileRepository profiles;
 
-    public CommentService(CommentRepository comments, MovieRepository movies, EpisodeRepository episodes,
-            ProfileRepository profiles) {
+    public CommentService(CommentRepository comments, ProfileRepository profiles) {
         this.comments = comments;
-        this.movies = movies;
-        this.episodes = episodes;
         this.profiles = profiles;
     }
 
-    public Page<CommentResponse> list(Long movieId, int page, int size) {
-        var movie = movies.findById(movieId).orElseThrow(() -> new NotFoundException("Movie not found"));
-        if (movie.getStatus() != com.cinemas.enums.MovieStatus.published
-                && movie.getStatus() != com.cinemas.enums.MovieStatus.upcoming) {
-            throw new NotFoundException("Movie not found");
-        }
-        return comments.findByMovie_IdAndHiddenFalseAndParentIsNullOrderByCreatedAtDesc(movieId,
-                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.unsorted()))
+    public Page<CommentResponse> list(String movieSlug, String episodeSlug, int page, int size) {
+        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
+                Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<Comment> result = episodeSlug == null || episodeSlug.isBlank()
+                ? comments.findByMovieSlugAndHiddenFalseAndParentIsNullOrderByCreatedAtDesc(movieSlug, pageable)
+                : comments.findByMovieSlugAndEpisodeSlugAndHiddenFalseAndParentIsNullOrderByCreatedAtDesc(
+                        movieSlug, episodeSlug, pageable);
+        return result.map(CommentResponse::from);
+    }
+
+    public Page<CommentResponse> replies(Long parentId, int page, int size) {
+        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
+                Sort.by(Sort.Direction.ASC, "createdAt"));
+        return comments.findByParent_IdAndHiddenFalseOrderByCreatedAtAsc(parentId, pageable)
                 .map(CommentResponse::from);
     }
 
     @Transactional
-    public CommentResponse create(UUID userId, Long movieId, CommentRequest request) {
-        var user = profiles.findById(userId).orElseThrow(() -> new NotFoundException("User profile not found"));
+    public CommentResponse create(String userId, String movieSlug, CommentRequest request) {
+        var user = profiles.findById(UUID.fromString(userId))
+                .orElseThrow(() -> new NotFoundException("Profile not found"));
         if (user.isBanned()) throw new ForBiddenException("This account cannot post comments");
-        var movie = movies.findById(movieId).orElseThrow(() -> new NotFoundException("Movie not found"));
-        if (movie.getStatus() != com.cinemas.enums.MovieStatus.published
-                && movie.getStatus() != com.cinemas.enums.MovieStatus.upcoming) {
-            throw new NotFoundException("Movie not found");
-        }
-        if (request.episodeId() != null) {
-            var episode = episodes.findById(request.episodeId()).orElseThrow(() -> new NotFoundException("Episode not found"));
-            if (!episode.getMovie().getId().equals(movieId)) throw new com.cinemas.exception.BadRequestException("Episode does not belong to this movie");
-        }
-        Comment comment = new Comment();
-        comment.setUser(user);
-        comment.setMovie(movie);
-        comment.setContent(request.content().trim());
-        comment.setCreatedAt(OffsetDateTime.now(ZoneOffset.UTC));
-        if (request.episodeId() != null) comment.setEpisode(episodes.getReferenceById(request.episodeId()));
+
+        Comment parent = null;
         if (request.parentId() != null) {
-            Comment parent = comments.findById(request.parentId()).orElseThrow(() -> new NotFoundException("Parent comment not found"));
-            if (!parent.getMovie().getId().equals(movieId)) throw new com.cinemas.exception.BadRequestException("Parent comment belongs to another movie");
-            comment.setParent(parent);
+            parent = comments.findById(request.parentId())
+                    .orElseThrow(() -> new NotFoundException("Parent comment not found"));
+            if (parent.isHidden() || !parent.getMovieSlug().equals(movieSlug)) {
+                throw new BadRequestException("Parent comment does not belong to this movie");
+            }
+            if (request.episodeSlug() != null && !request.episodeSlug().equals(parent.getEpisodeSlug())) {
+                throw new BadRequestException("Parent comment belongs to another episode");
+            }
         }
+
+        var comment = new Comment();
+        comment.setUser(user);
+        comment.setMovieSlug(movieSlug);
+        comment.setEpisodeSlug(trimToNull(request.episodeSlug()));
+        comment.setParent(parent);
+        comment.setContent(request.content().trim());
         return CommentResponse.from(comments.save(comment));
     }
 
     @Transactional
-    public void delete(UUID userId, Long movieId, Long commentId) {
-        Comment comment = comments.findById(commentId).orElseThrow(() -> new NotFoundException("Comment not found"));
-        if (!comment.getMovie().getId().equals(movieId)) throw new NotFoundException("Comment not found");
-        if (!comment.getUser().getId().equals(userId)) throw new ForBiddenException("You can only delete your own comments");
+    public void delete(String userId, Long commentId) {
+        UUID id = UUID.fromString(userId);
+        Comment comment = comments.findById(commentId)
+                .orElseThrow(() -> new NotFoundException("Comment not found"));
+        var actor = profiles.findById(id).orElseThrow(() -> new NotFoundException("Profile not found"));
+        boolean isStaff = actor.getRole() == UserRole.admin || actor.getRole() == UserRole.moderator;
+        if (!isStaff && !comment.getUser().getId().equals(id)) {
+            throw new ForBiddenException("You can only delete your own comments");
+        }
         comments.delete(comment);
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

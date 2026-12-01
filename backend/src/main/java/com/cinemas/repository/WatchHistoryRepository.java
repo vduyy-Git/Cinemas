@@ -10,7 +10,13 @@ import java.util.UUID;
 public interface WatchHistoryRepository extends JpaRepository<WatchHistory, Long> {
     List<WatchHistory> findByUser_IdOrderByLastWatchedAtDesc(UUID userId);
 
-    Optional<WatchHistory> findByUser_IdAndEpisode_Id(UUID userId, Long episodeId);
+    List<WatchHistory> findByUser_IdAndCompletedTrueOrderByLastWatchedAtDesc(UUID userId);
+
+    Optional<WatchHistory> findByUser_IdAndMovieSlug(UUID userId, String movieSlug);
+
+    void deleteByUser_IdAndMovieSlug(UUID userId, String movieSlug);
+
+    long countByUser_Id(UUID userId);
 }
 
 

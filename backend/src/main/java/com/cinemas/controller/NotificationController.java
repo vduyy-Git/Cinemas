@@ -1,39 +1,53 @@
 package com.cinemas.controller;
 
-import java.util.UUID;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import com.cinemas.dtorequest.NotificationRequest;
 import com.cinemas.dtoresponse.ApiResponse;
 import com.cinemas.dtoresponse.NotificationResponse;
 import com.cinemas.service.NotificationService;
+import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/notifications")
 public class NotificationController {
     private final NotificationService service;
-    public NotificationController(NotificationService service) { this.service = service; }
-    @GetMapping
+
+    public NotificationController(NotificationService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/me/notifications")
     public ApiResponse<Page<NotificationResponse>> list(@AuthenticationPrincipal Jwt jwt,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.by(Sort.Direction.DESC, "createdAt"));
-        return ApiResponse.success(service.list(userId(jwt), pageable));
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "false") boolean unreadOnly) {
+        return ApiResponse.success(service.list(jwt.getSubject(), page, size, unreadOnly));
     }
-    @GetMapping("/unread-count")
-    public ApiResponse<Long> unread(@AuthenticationPrincipal Jwt jwt) {
-        return ApiResponse.success(service.unreadCount(userId(jwt)));
+
+    @GetMapping("/me/notifications/unread-count")
+    public ApiResponse<Long> unreadCount(@AuthenticationPrincipal Jwt jwt) {
+        return ApiResponse.success(service.unreadCount(jwt.getSubject()));
     }
-    @PatchMapping("/{id}/read")
+
+    @PatchMapping("/me/notifications/{id}/read")
     public ApiResponse<NotificationResponse> markRead(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        return ApiResponse.success(service.markRead(userId(jwt), id));
+        return ApiResponse.success(service.markRead(jwt.getSubject(), id));
     }
-    private UUID userId(Jwt jwt) { return UUID.fromString(jwt.getSubject()); }
+
+    @DeleteMapping("/me/notifications/{id}")
+    public ApiResponse<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        service.deleteOwn(jwt.getSubject(), id);
+        return ApiResponse.success("Notification deleted");
+    }
+
+    @PostMapping("/admin/notifications")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('admin','moderator')")
+    public ApiResponse<NotificationResponse> send(@AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody NotificationRequest request) {
+        return ApiResponse.success("Notification sent", service.send(jwt.getSubject(), request));
+    }
 }
