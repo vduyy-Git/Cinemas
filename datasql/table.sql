@@ -1,21 +1,24 @@
 -- =====================================================
 -- WEB XEM PHIM ONLINE - PostgreSQL / Supabase
--- Bản đầy đủ: 21 bảng, không thanh toán, có phân quyền admin
--- ĐÃ ÁP DỤNG 6 FIX NGHIÊM TRỌNG (xem comment [FIX x])
--- Chạy 1 lần trong SQL Editor.
+-- Dùng API KKPhim (phimapi.com), liên kết phim bằng SLUG
+-- Gồm: bảng, hàm, trigger, index, RLS
+-- Chạy 1 lần trong Supabase SQL Editor.
 -- =====================================================
+
+-- (TÙY CHỌN) Nếu trước đó đã chạy bản cũ, bỏ comment khối dưới để xóa sạch rồi chạy lại.
+-- CẢNH BÁO: xóa toàn bộ dữ liệu.
+-- drop trigger if exists on_auth_user_created on auth.users;
+-- drop table if exists banners, notifications, reports, comment_likes, comments,
+--   ratings, favorites, watch_history, movies, profiles cascade;
+-- drop type if exists user_role, report_status cascade;
 
 -- ============ ENUMS ============
-create type movie_type    as enum ('movie', 'series');
-create type movie_status  as enum ('draft', 'published', 'hidden', 'upcoming');
 create type user_role     as enum ('user', 'moderator', 'admin');
-create type video_quality as enum ('360p', '480p', '720p', '1080p', '2k', '4k');
 create type report_status as enum ('pending', 'reviewed', 'resolved', 'rejected');
-create type person_role   as enum ('actor', 'director', 'writer', 'producer');
 
 
 -- =====================================================
--- 1. NGƯỜI DÙNG
+-- 1. PROFILES
 -- =====================================================
 create table profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -41,8 +44,8 @@ create trigger on_auth_user_created
 after insert on auth.users
 for each row execute function handle_new_user();
 
--- Supabase Auth Hook: đưa role do server quản lý vào app_metadata của access token.
--- Bật hàm này tại Authentication > Hooks > Custom Access Token trong Supabase.
+-- Supabase Auth Hook: đưa role vào app_metadata của access token.
+-- Bật tại Authentication > Hooks > Custom Access Token trong Supabase.
 create or replace function public.custom_access_token_hook(event jsonb)
 returns jsonb
 language plpgsql
@@ -69,7 +72,9 @@ grant execute on function public.custom_access_token_hook(jsonb) to supabase_aut
 revoke execute on function public.custom_access_token_hook(jsonb) from public, anon, authenticated;
 
 
--- ============ HÀM KIỂM TRA QUYỀN ============
+-- =====================================================
+-- 2. HÀM KIỂM TRA QUYỀN & TIỆN ÍCH
+-- =====================================================
 create or replace function is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from profiles where id = auth.uid() and role = 'admin');
@@ -80,9 +85,8 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from profiles where id = auth.uid() and role in ('admin','moderator'));
 $$;
 
--- [FIX 1] Chặn user tự đổi role / tự gỡ ban
--- Thêm điều kiện auth.uid() is not null để SQL Editor / service_role
--- có thể tạo admin đầu tiên (auth.uid() = NULL khi chạy từ SQL Editor).
+-- Chặn user tự đổi role / tự gỡ ban.
+-- auth.uid() is null (SQL Editor / service_role) thì được phép, để tạo admin đầu tiên.
 create or replace function prevent_role_change() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
@@ -98,193 +102,179 @@ create trigger protect_profile_role
 before update on profiles
 for each row execute function prevent_role_change();
 
+create or replace function set_updated_at() returns trigger
+language plpgsql as $$
+begin
+  new.updated_at = now();
+  return new;
+end; $$;
 
--- =====================================================
--- 2. DANH MỤC
--- =====================================================
-create table genres (
-  id serial primary key,
-  name text not null unique,
-  slug text not null unique
-);
-
-create table countries (
-  id serial primary key,
-  name text not null unique,
-  slug text not null unique,
-  code char(2)
-);
-
-create table people (
-  id bigserial primary key,
-  name text not null,
-  slug text not null unique,
-  avatar_url text,
-  bio text,
-  birth_date date
-);
+create trigger trg_profiles_updated
+before update on profiles
+for each row execute function set_updated_at();
 
 
 -- =====================================================
--- 3. PHIM
+-- 3. MOVIES (thống kê + phim độc quyền admin thêm)
+-- title để NULL được, vì trigger rating/view có thể tạo dòng chỉ với slug
 -- =====================================================
 create table movies (
   id bigserial primary key,
-  type movie_type not null default 'movie',
-  title text not null,
+  slug text not null unique,           -- khớp slug của KKPhim
+  title text,
   original_title text,
-  slug text not null unique,
-  description text,
   poster_url text,
   backdrop_url text,
   trailer_url text,
-  release_year int,
-  duration_minutes int,
-  age_rating text,
-  country_id int references countries(id),
-  status movie_status not null default 'draft',
+  custom_m3u8_url text,                -- nguồn phát riêng do admin up (ưu tiên hơn KKPhim)
+  is_featured boolean not null default false,
   view_count bigint not null default 0,
-  -- [FIX 2] numeric(4,2) thay vì numeric(3,2) để chứa được điểm 10.00
   rating_avg numeric(4,2) not null default 0,
   rating_count int not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index on movies (status, created_at desc);
-create index on movies (type);
-create index on movies (release_year);
-create index on movies (country_id);
-create index movies_search_idx on movies
-  using gin (to_tsvector('simple', coalesce(title,'') || ' ' || coalesce(original_title,'')));
+create index on movies (is_featured) where is_featured;
+create index on movies (view_count desc);
+create index on movies (rating_avg desc);
 
-create table movie_genres (
-  movie_id bigint references movies(id) on delete cascade,
-  genre_id int references genres(id) on delete cascade,
-  primary key (movie_id, genre_id)
-);
-
-create table movie_people (
-  movie_id bigint references movies(id) on delete cascade,
-  person_id bigint references people(id) on delete cascade,
-  role person_role not null,
-  character_name text,
-  sort_order int default 0,
-  primary key (movie_id, person_id, role)
-);
+create trigger trg_movies_updated
+before update on movies
+for each row execute function set_updated_at();
 
 
 -- =====================================================
--- 4. MÙA & TẬP
--- =====================================================
-create table seasons (
-  id bigserial primary key,
-  movie_id bigint not null references movies(id) on delete cascade,
-  season_number int not null,
-  title text,
-  unique (movie_id, season_number)
-);
-
-create table episodes (
-  id bigserial primary key,
-  movie_id bigint not null references movies(id) on delete cascade,
-  season_id bigint references seasons(id) on delete cascade,
-  episode_number int not null,
-  title text,
-  description text,
-  thumbnail_url text,
-  duration_minutes int,
-  published_at timestamptz default now(),
-  view_count bigint not null default 0,
-  unique nulls not distinct (movie_id, season_id, episode_number)
-);
-create index on episodes (movie_id);
-
-
--- =====================================================
--- 5. VIDEO & PHỤ ĐỀ
--- =====================================================
-create table video_sources (
-  id bigserial primary key,
-  episode_id bigint not null references episodes(id) on delete cascade,
-  quality video_quality not null default '720p',
-  url text not null,
-  server_name text default 'Server 1',
-  is_active boolean not null default true,
-  created_at timestamptz not null default now()
-);
-create index on video_sources (episode_id);
-
-create table subtitles (
-  id bigserial primary key,
-  episode_id bigint not null references episodes(id) on delete cascade,
-  language_code text not null,
-  label text not null,
-  url text not null,
-  is_default boolean not null default false
-);
-create index on subtitles (episode_id);
-
-
--- =====================================================
--- 6. TƯƠNG TÁC NGƯỜI DÙNG
+-- 4. LỊCH SỬ XEM
 -- =====================================================
 create table watch_history (
   id bigserial primary key,
   user_id uuid not null references profiles(id) on delete cascade,
-  movie_id bigint not null references movies(id) on delete cascade,
-  episode_id bigint not null references episodes(id) on delete cascade,
+  movie_slug text not null,
+  movie_title text not null,
+  poster_url text,
+  episode_slug text not null default 'full',
+  episode_name text,
   progress_seconds int not null default 0,
-  duration_seconds int,
+  duration_seconds int default 0,
   is_completed boolean not null default false,
   last_watched_at timestamptz not null default now(),
-  unique (user_id, episode_id)
+  unique (user_id, movie_slug)
 );
 create index on watch_history (user_id, last_watched_at desc);
 
+
+-- =====================================================
+-- 5. YÊU THÍCH
+-- =====================================================
 create table favorites (
   user_id uuid references profiles(id) on delete cascade,
-  movie_id bigint references movies(id) on delete cascade,
+  movie_slug text not null,
+  movie_title text not null,
+  poster_url text,
+  release_year int,
   created_at timestamptz not null default now(),
-  primary key (user_id, movie_id)
+  primary key (user_id, movie_slug)
 );
+create index on favorites (user_id, created_at desc);
 
+
+-- =====================================================
+-- 6. ĐÁNH GIÁ + TRIGGER CẬP NHẬT rating_avg / rating_count
+-- =====================================================
 create table ratings (
   user_id uuid references profiles(id) on delete cascade,
-  movie_id bigint references movies(id) on delete cascade,
+  movie_slug text not null,
   score smallint not null check (score between 1 and 10),
   created_at timestamptz not null default now(),
-  primary key (user_id, movie_id)
+  primary key (user_id, movie_slug)
 );
+create index on ratings (movie_slug);
 
+create or replace function refresh_movie_rating() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_slug text := coalesce(new.movie_slug, old.movie_slug);
+begin
+  insert into movies (slug) values (v_slug) on conflict (slug) do nothing;
+
+  update movies set
+    rating_avg   = coalesce((select round(avg(score)::numeric, 2) from ratings where movie_slug = v_slug), 0),
+    rating_count = (select count(*) from ratings where movie_slug = v_slug)
+  where slug = v_slug;
+
+  return null;
+end; $$;
+
+create trigger trg_rating_change
+after insert or update or delete on ratings
+for each row execute function refresh_movie_rating();
+
+
+-- =====================================================
+-- 7. BÌNH LUẬN
+-- =====================================================
 create table comments (
   id bigserial primary key,
   user_id uuid not null references profiles(id) on delete cascade,
-  movie_id bigint not null references movies(id) on delete cascade,
-  episode_id bigint references episodes(id) on delete cascade,
+  movie_slug text not null,
+  episode_slug text,
   parent_id bigint references comments(id) on delete cascade,
-  content text not null,
+  content text not null check (char_length(content) between 1 and 2000),
   is_hidden boolean not null default false,
   created_at timestamptz not null default now()
 );
-create index on comments (movie_id, created_at desc);
+create index on comments (movie_slug, created_at desc);
+create index on comments (parent_id);
+create index on comments (user_id);
+
+-- User thường chỉ được sửa nội dung, không được tự bỏ ẩn / đổi chủ / đổi phim
+create or replace function protect_comment_fields() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and not is_staff() then
+    if new.is_hidden is distinct from old.is_hidden
+       or new.user_id is distinct from old.user_id
+       or new.movie_slug is distinct from old.movie_slug
+       or new.episode_slug is distinct from old.episode_slug
+       or new.parent_id is distinct from old.parent_id then
+      raise exception 'Bạn chỉ được sửa nội dung bình luận';
+    end if;
+  end if;
+  return new;
+end; $$;
+
+create trigger trg_protect_comment
+before update on comments
+for each row execute function protect_comment_fields();
 
 create table comment_likes (
   user_id uuid references profiles(id) on delete cascade,
   comment_id bigint references comments(id) on delete cascade,
   primary key (user_id, comment_id)
 );
+create index on comment_likes (comment_id);
 
+
+-- =====================================================
+-- 8. BÁO LỖI
+-- =====================================================
 create table reports (
   id bigserial primary key,
   user_id uuid references profiles(id) on delete set null,
-  movie_id bigint references movies(id) on delete cascade,
-  episode_id bigint references episodes(id) on delete cascade,
+  movie_slug text,
+  episode_slug text,
   comment_id bigint references comments(id) on delete cascade,
-  reason text not null,
+  reason text not null check (char_length(reason) between 1 and 1000),
   status report_status not null default 'pending',
   created_at timestamptz not null default now()
 );
+create index on reports (status, created_at desc);
+create index on reports (user_id);
 
+
+-- =====================================================
+-- 9. THÔNG BÁO
+-- =====================================================
 create table notifications (
   id bigserial primary key,
   user_id uuid not null references profiles(id) on delete cascade,
@@ -298,237 +288,106 @@ create index on notifications (user_id, is_read, created_at desc);
 
 
 -- =====================================================
--- 7. QUẢN TRỊ / HIỂN THỊ
+-- 10. BANNERS TRANG CHỦ
 -- =====================================================
 create table banners (
   id serial primary key,
-  movie_id bigint references movies(id) on delete cascade,
-  image_url text not null,
-  title text,
-  link text,
-  sort_order int default 0,
-  is_active boolean not null default true
-);
-
-create table collections (
-  id serial primary key,
-  name text not null,
-  slug text not null unique,
+  movie_slug text not null,
+  title text not null,
+  subtitle text,
+  genre_text text,
+  rank_text text,
+  age_rating text default 'T13',
   description text,
+  backdrop_url text not null,
+  trailer_url text,
   sort_order int default 0,
   is_active boolean not null default true
 );
-
-create table collection_movies (
-  collection_id int references collections(id) on delete cascade,
-  movie_id bigint references movies(id) on delete cascade,
-  sort_order int default 0,
-  primary key (collection_id, movie_id)
-);
+create index on banners (is_active, sort_order);
 
 
 -- =====================================================
--- FIX 6.1: Trigger tự cập nhật rating_avg / rating_count
--- Mỗi khi có rating thêm/sửa/xóa.
+-- 11. RPC: TĂNG LƯỢT XEM (gọi từ client qua supabase.rpc)
 -- =====================================================
-create or replace function refresh_movie_rating() returns trigger
-language plpgsql security definer set search_path = public as $$
-declare
-  v_movie_id bigint;
-begin
-  v_movie_id := coalesce(new.movie_id, old.movie_id);
+create or replace function increment_view(p_slug text, p_title text default null)
+returns void
+language sql security definer set search_path = public as $$
+  insert into movies (slug, title, view_count)
+  values (p_slug, p_title, 1)
+  on conflict (slug) do update
+    set view_count = movies.view_count + 1,
+        title = coalesce(movies.title, excluded.title);
+$$;
 
-  update movies set
-    rating_avg   = coalesce(
-                     (select round(avg(score)::numeric, 2)
-                      from ratings where movie_id = v_movie_id),
-                     0),
-    rating_count = (select count(*) from ratings where movie_id = v_movie_id)
-  where id = v_movie_id;
-
-  return null;
-end; $$;
-
-create trigger trg_rating_change
-after insert or update or delete on ratings
-for each row execute function refresh_movie_rating();
-
-
--- =====================================================
--- FIX 6.2: Trigger tự cập nhật updated_at
--- =====================================================
-create or replace function set_updated_at() returns trigger
-language plpgsql as $$
-begin
-  new.updated_at = now();
-  return new;
-end; $$;
-
-create trigger trg_profiles_updated
-before update on profiles
-for each row execute function set_updated_at();
-
-create trigger trg_movies_updated
-before update on movies
-for each row execute function set_updated_at();
+revoke execute on function increment_view(text, text) from public;
+grant execute on function increment_view(text, text) to anon, authenticated;
 
 
 -- =====================================================
 -- RLS (PHÂN QUYỀN)
 -- =====================================================
 
--- ---- Bảng công khai đơn giản: đọc ai cũng được, ghi chỉ admin ----
--- (episodes, subtitles, banners, collections KHÔNG nằm trong loop này
---  vì cần policy custom bên dưới)
-do $$
-declare t text;
-begin
-  foreach t in array array[
-    'genres','countries','people','movie_genres','movie_people',
-    'seasons','collection_movies'
-  ] loop
-    execute format('alter table %I enable row level security', t);
-    execute format('create policy "public read %1$s" on %1$I for select using (true)', t);
-    execute format('create policy "admin write %1$s" on %1$I for all using (is_admin()) with check (is_admin())', t);
-  end loop;
-end $$;
+-- ---- profiles ----
+alter table profiles enable row level security;
+create policy "read profiles" on profiles for select using (true);
+create policy "update own profile" on profiles for update
+  using (id = auth.uid()) with check (id = auth.uid());
+create policy "admin update profiles" on profiles for update
+  using (is_admin()) with check (is_admin());
 
-
--- ---- movies: chỉ phim published/upcoming mới công khai ----
+-- ---- movies: ai cũng đọc, chỉ admin ghi ----
 alter table movies enable row level security;
-create policy "public read movies" on movies for select
-  using (status in ('published','upcoming') or is_admin());
+create policy "public read movies" on movies for select using (true);
 create policy "admin write movies" on movies for all
   using (is_admin()) with check (is_admin());
 
-
--- =====================================================
--- [FIX 3] episodes: chỉ lộ tập của phim published/upcoming
--- =====================================================
-alter table episodes enable row level security;
-create policy "public read episodes" on episodes for select
-using (
-  is_admin()
-  or exists (
-    select 1 from movies m
-    where m.id = episodes.movie_id
-      and m.status in ('published','upcoming')
-  )
-);
-create policy "admin write episodes" on episodes for all
-  using (is_admin()) with check (is_admin());
-
-
--- =====================================================
--- [FIX 3] video_sources: chỉ lộ khi is_active + phim published
--- =====================================================
-alter table video_sources enable row level security;
-create policy "public read video_sources" on video_sources for select
-using (
-  is_admin()
-  or (
-    is_active
-    and exists (
-      select 1 from episodes e
-      join movies m on m.id = e.movie_id
-      where e.id = video_sources.episode_id
-        and m.status in ('published','upcoming')
-    )
-  )
-);
-create policy "admin write video_sources" on video_sources for all
-  using (is_admin()) with check (is_admin());
-
-
--- =====================================================
--- [FIX 3] subtitles: chỉ lộ phụ đề của phim published
--- =====================================================
-alter table subtitles enable row level security;
-create policy "public read subtitles" on subtitles for select
-using (
-  is_admin()
-  or exists (
-    select 1 from episodes e
-    join movies m on m.id = e.movie_id
-    where e.id = subtitles.episode_id
-      and m.status in ('published','upcoming')
-  )
-);
-create policy "admin write subtitles" on subtitles for all
-  using (is_admin()) with check (is_admin());
-
-
--- =====================================================
--- [FIX 4] banners: bỏ is_active = false khỏi public read
--- =====================================================
+-- ---- banners: chỉ banner đang bật mới công khai ----
 alter table banners enable row level security;
 create policy "public read banners" on banners for select
   using (is_active or is_admin());
 create policy "admin write banners" on banners for all
   using (is_admin()) with check (is_admin());
 
-
--- =====================================================
--- [FIX 4] collections: bỏ is_active = false khỏi public read
--- =====================================================
-alter table collections enable row level security;
-create policy "public read collections" on collections for select
-  using (is_active or is_admin());
-create policy "admin write collections" on collections for all
-  using (is_admin()) with check (is_admin());
-
-
--- ---- profiles ----
-alter table profiles enable row level security;
-create policy "read profiles" on profiles for select using (true);
-create policy "update own profile" on profiles for update
-  using (id = auth.uid()) with check (id = auth.uid());
-create policy "admin update profiles" on profiles for update using (is_admin());
-
-
 -- ---- Dữ liệu cá nhân: chỉ chủ sở hữu ----
--- (notifications tách riêng bên dưới theo FIX 5)
 do $$
 declare t text;
 begin
   foreach t in array array['watch_history','favorites','ratings'] loop
     execute format('alter table %I enable row level security', t);
-    execute format('create policy "own %1$s" on %1$I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
+    execute format(
+      'create policy "own %1$s" on %1$I for all using (user_id = auth.uid()) with check (user_id = auth.uid())',
+      t
+    );
   end loop;
 end $$;
 
-
--- =====================================================
--- [FIX 5] notifications: user KHÔNG được tự insert
--- - select/update/delete: chủ sở hữu
--- - insert: chỉ staff (admin/moderator) qua policy "admin send"
--- =====================================================
+-- ---- notifications: chủ sở hữu đọc/sửa/xóa, chỉ staff được gửi ----
 alter table notifications enable row level security;
-
 create policy "own read notifications" on notifications
   for select using (user_id = auth.uid());
-
 create policy "own update notifications" on notifications
-  for update using (user_id = auth.uid());
-
+  for update using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own delete notifications" on notifications
   for delete using (user_id = auth.uid());
-
--- Chỉ staff mới được tạo notification cho user
 create policy "admin send notifications" on notifications
   for insert with check (is_staff());
 
-
 -- ---- comments ----
 alter table comments enable row level security;
-create policy "read comments" on comments for select using (not is_hidden or is_staff());
+create policy "read comments" on comments for select
+  using (not is_hidden or is_staff() or user_id = auth.uid());
 create policy "insert own comments" on comments for insert
-  with check (user_id = auth.uid() and not exists (select 1 from profiles where id = auth.uid() and is_banned));
-create policy "update own comments" on comments for update using (user_id = auth.uid());
-create policy "staff update comments" on comments for update using (is_staff());
+  with check (
+    user_id = auth.uid()
+    and not exists (select 1 from profiles where id = auth.uid() and is_banned)
+  );
+create policy "update own comments" on comments for update
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "staff update comments" on comments for update
+  using (is_staff()) with check (is_staff());
 create policy "delete own or staff comments" on comments for delete
   using (user_id = auth.uid() or is_staff());
-
 
 -- ---- comment_likes ----
 alter table comment_likes enable row level security;
@@ -536,14 +395,16 @@ create policy "read comment likes" on comment_likes for select using (true);
 create policy "own comment likes" on comment_likes for all
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 
-
 -- ---- reports ----
 alter table reports enable row level security;
-create policy "user create report" on reports for insert with check (user_id = auth.uid());
+create policy "user create report" on reports for insert
+  with check (user_id = auth.uid() and status = 'pending');
 create policy "own or staff read reports" on reports for select
   using (user_id = auth.uid() or is_staff());
-create policy "staff update reports" on reports for update using (is_staff());
-create policy "staff delete reports" on reports for delete using (is_staff());
+create policy "staff update reports" on reports for update
+  using (is_staff()) with check (is_staff());
+create policy "staff delete reports" on reports for delete
+  using (is_staff());
 
 
 -- =====================================================
