@@ -19,13 +19,17 @@ function getPosterCandidates(movie) {
         }
 
         const relativePath = path.replace(/^\/+/, "");
+        const movieUploadPath = relativePath.startsWith("uploads/movies/");
+        const imagePath = movieUploadPath
+            ? relativePath.slice("uploads/movies/".length)
+            : relativePath;
         const bases = relativePath.startsWith("upload/vod/")
             ? ["https://phimimg.com/"]
             : [movie._imageBaseUrl, "https://phimapi.com/uploads/movies/"];
 
         for (const baseUrl of bases.filter(Boolean)) {
             try {
-                candidates.add(new URL(relativePath, baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`).toString());
+                candidates.add(new URL(imagePath, baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`).toString());
             } catch {
                 // Ignore malformed provider image URLs and try the next candidate.
             }

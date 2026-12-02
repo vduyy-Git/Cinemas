@@ -7,6 +7,7 @@ export const backendApi = axios.create({
     baseURL,
     headers: {
         Accept: "application/json",
+
     },
 });
 
