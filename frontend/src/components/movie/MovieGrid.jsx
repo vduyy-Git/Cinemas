@@ -45,7 +45,7 @@ function MovieCard({ movie }) {
     const title = movie.name || movie.title || "Phim chưa có tên";
 
     return (
-        <Link to={`/watch/${movie.slug}`} className="group relative block aspect-[2/3] overflow-hidden rounded-md bg-zinc-900">
+        <Link to={`/movies/${movie.slug}`} className="group relative block aspect-[2/3] overflow-hidden rounded-md bg-zinc-900">
             <img
                 src={posters[Math.min(posterIndex, posters.length - 1)]}
                 alt={title}

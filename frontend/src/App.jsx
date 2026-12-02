@@ -12,6 +12,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute";
 import { SearchPage } from "./pages/SearchPage";
 import { MovieListingPage } from "./pages/MovieListingPage";
+import { MovieDetailPage } from "./pages/MovieDetailPage";
 
 const queryClient = new QueryClient();
 
@@ -31,7 +32,7 @@ export default function App() {
               }
             />
             <Route path="/watch/:slug" element={<WatchPage />} />
-            <Route path="/movies/:slug" element={<WatchPage />} />
+            <Route path="/movies/:slug" element={<MovieDetailPage />} />
             <Route path="/tim-kiem" element={<MainLayout><SearchPage /></MainLayout>} />
             <Route path="/the-loai/:slug" element={<MainLayout><MovieListingPage /></MainLayout>} />
             <Route path="/phim-bo" element={<MainLayout><MovieListingPage typeSlug="phim-bo" /></MainLayout>} />

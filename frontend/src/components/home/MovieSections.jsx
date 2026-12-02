@@ -6,7 +6,7 @@ import { useLatestMovies } from "../../hooks/useMovies";
 function MovieCard({ movie }) {
     return (
         <Link
-            to={`/watch/${movie.slug}`}
+            to={`/movies/${movie.slug}`}
             className="group relative block rounded-md overflow-hidden bg-zinc-900 aspect-[2/3]"
         >
             <img
@@ -253,7 +253,7 @@ export function MovieSections() {
                             return (
                                 <Link
                                     key={movie._id}
-                                    to={`/watch/${movie.slug}`}
+                                    to={`/movies/${movie.slug}`}
                                     className={`flex items-center gap-3.5 p-2 rounded-md transition ${idx % 2 === 1
                                             ? "bg-zinc-900/90"
                                             : "bg-transparent hover:bg-zinc-900/50"

@@ -278,9 +278,11 @@ export function MovieBusinessPanel({ movie, currentEpisode }) {
                             </>
                         )}
                     </div>
-                    <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-5 text-sm text-zinc-400">
-                        Đang xem: <span className="font-medium text-zinc-200">{currentEpisode?.name || "Phim lẻ"}</span>
-                    </div>
+                    {currentEpisode && (
+                        <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-5 text-sm text-zinc-400">
+                            Đang xem: <span className="font-medium text-zinc-200">{currentEpisode.name || "Phim lẻ"}</span>
+                        </div>
+                    )}
                 </aside>
             </div>
         </section>

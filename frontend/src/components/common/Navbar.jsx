@@ -7,6 +7,7 @@ import { accountApi, getApiErrorMessage } from "../../api/accountApi";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { movieApi } from "../../api/movieApi";
+import { SearchBarDropdown } from "./SearchBarDropdown";
 
 const ICON_MAP = {
     Home: Home,
@@ -87,17 +88,12 @@ export function Navbar() {
                 </div>
 
                 {/* Hành động bên phải */}
-                <div className="flex items-center gap-4">
-                    <button className="bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs px-3.5 py-2 rounded transition cursor-pointer">
+                <div className="flex items-center gap-3 sm:gap-4">
+                    <SearchBarDropdown />
+
+                    <button className="hidden sm:block bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs px-3.5 py-2 rounded transition cursor-pointer shrink-0">
                         ĐĂNG KÝ VIP
                     </button>
-                    <Link
-                        to="/tim-kiem"
-                        className="p-2 text-zinc-200 hover:text-white transition"
-                        title="Tìm kiếm"
-                    >
-                        <Search className="w-5 h-5" />
-                    </Link>
                     {user ? (
                         <>
                             {(role === "admin" || role === "moderator") && <Link to="/admin" className="text-xs text-amber-300 hover:text-amber-200">Quản trị</Link>}

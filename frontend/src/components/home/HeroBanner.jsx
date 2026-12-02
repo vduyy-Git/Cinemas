@@ -120,7 +120,7 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
                 {/* Cụm nút hành động điều hướng */}
                 <div className="flex items-center gap-3">
                     <Link
-                        to={`/watch/${currentMovie.slug}`}
+                        to={`/movies/${currentMovie.slug}`}
                         className="flex items-center gap-2 bg-white hover:bg-zinc-200 text-black font-bold px-6 py-3 rounded-md transition"
                     >
                         <Play className="w-5 h-5 fill-black" />
