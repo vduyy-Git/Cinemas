@@ -111,11 +111,13 @@ public class SecurityConfig {
             Converter<Jwt, ? extends AbstractAuthenticationToken> supabaseJwtAuthenticationConverter)
             throws Exception {
         return http.csrf(csrf -> csrf.disable())
-                .cors(cors -> {})
+                .cors(cors -> {
+                })
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/movies/**", "/banners/**", "/comments/**",
-                                "/actuator/health").permitAll()
+                        .requestMatchers("/movies/**", "/banners/**", "/comments/**", "/api/ai/**",
+                                "/actuator/health")
+                        .permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(
                         supabaseJwtAuthenticationConverter)))
