@@ -5,17 +5,25 @@ import { Play, Info, Volume2, VolumeX, ChevronLeft, ChevronRight } from "lucide-
 import { HERO_MOVIES } from "../../constants/moviesData";
 import { publicApi } from "../../api/publicApi";
 
+function getYouTubeId(url) {
+    if (!url) return null;
+    const match = url.match(
+        /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([a-zA-Z0-9_-]{11})/
+    );
+    return match ? match[1] : null;
+}
+
 export function HeroBanner({ movies = HERO_MOVIES }) {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isMuted, setIsMuted] = useState(true);
-    const [hasVideoError, setHasVideoError] = useState(false);
-    const videoRef = useRef(null);
+    const iframeRef = useRef(null);
 
     const banners = useQuery({
         queryKey: ["public-banners"],
         queryFn: publicApi.activeBanners,
         staleTime: 1000 * 60 * 5,
     });
+
     const apiMovies = (banners.data || []).map((banner) => ({
         id: banner.id,
         slug: banner.movieSlug,
@@ -28,24 +36,44 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
         backdrop: banner.backdropUrl,
         videoUrl: banner.trailerUrl,
     }));
+
     const displayMovies = apiMovies.length ? apiMovies : movies;
     const currentMovie = displayMovies[currentIndex];
+    const ytId = getYouTubeId(currentMovie?.videoUrl);
 
     useEffect(() => {
         if (currentIndex >= displayMovies.length) setCurrentIndex(0);
     }, [currentIndex, displayMovies.length]);
 
-    useEffect(() => {
-        setHasVideoError(false);
-        if (videoRef.current && currentMovie?.videoUrl) {
-            videoRef.current.load();
-            videoRef.current.play().catch((err) => {
-                console.warn("Autoplay blocked:", err);
-            });
+    // Gửi lệnh bật/tắt tiếng tới YouTube iframe qua postMessage mà không reload video
+    const syncMuteState = (muted) => {
+        const win = iframeRef.current?.contentWindow;
+        if (!win) return;
+        win.postMessage(
+            JSON.stringify({
+                event: "command",
+                func: muted ? "mute" : "unMute",
+                args: [],
+            }),
+            "*"
+        );
+        if (!muted) {
+            win.postMessage(
+                JSON.stringify({
+                    event: "command",
+                    func: "setVolume",
+                    args: [100],
+                }),
+                "*"
+            );
         }
-    }, [currentIndex, currentMovie?.videoUrl]);
+    };
 
-
+    const handleToggleMute = () => {
+        const nextMuted = !isMuted;
+        setIsMuted(nextMuted);
+        syncMuteState(nextMuted);
+    };
 
     const handlePrev = () => {
         setCurrentIndex((prev) => (prev === 0 ? displayMovies.length - 1 : prev - 1));
@@ -66,27 +94,22 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
                 className="absolute inset-0 w-full h-full object-cover object-center"
             />
 
-            {/* Video trailer tự động chạy (Chỉ ẩn nếu link video bị lỗi) */}
-            {currentMovie.videoUrl && !hasVideoError && (
-                <video
-                    ref={videoRef}
-                    key={currentMovie.videoUrl}
-                    src={currentMovie.videoUrl}
-                    poster={currentMovie.backdrop}
-                    autoPlay
-                    loop
-                    muted={isMuted}
-                    playsInline
-                    onLoadedMetadata={(e) => {
-                        e.currentTarget.currentTime = 10; // Tự động nhảy qua 10s logo đầu
-                    }}
-                    onEnded={handleNext}
-                    onError={() => setHasVideoError(true)}
-                    className="absolute inset-0 w-full h-full object-cover"
-                />
+            {/* Video YouTube trailer tự động chạy */}
+            {ytId && (
+                <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                    <iframe
+                        ref={iframeRef}
+                        key={ytId}
+                        onLoad={() => syncMuteState(isMuted)}
+                        src={`https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&enablejsapi=1&loop=1&playlist=${ytId}&controls=0&showinfo=0&rel=0&modestbranding=1&iv_load_policy=3&start=10`}
+                        title={currentMovie.title}
+                        allow="autoplay; encrypted-media"
+                        className="absolute top-1/2 left-1/2 h-[140%] w-[140%] -translate-x-1/2 -translate-y-1/2 object-cover"
+                    />
+                </div>
             )}
 
-            {/* Lớp phủ Gradient mỏng nhẹ (chỉ tối ở mép trái & mép dưới để đọc chữ) */}
+            {/* Lớp phủ Gradient */}
             <div className="absolute inset-0 bg-gradient-to-r from-zinc-950/120 via-zinc-950/25 to-transparent" />
             <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-transparent to-black/20" />
 
@@ -99,7 +122,6 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
                     {currentMovie.subtitle}
                 </p>
 
-                {/* Thể loại & Bảng xếp hạng */}
                 <div className="flex items-center gap-3 text-sm font-medium text-zinc-200 mb-3">
                     <span>{currentMovie.genre}</span>
                     {currentMovie.rank && (
@@ -112,12 +134,10 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
                     )}
                 </div>
 
-                {/* Mô tả ngắn */}
                 <p className="text-sm text-zinc-300 line-clamp-3 leading-relaxed mb-6">
                     {currentMovie.description}
                 </p>
 
-                {/* Cụm nút hành động điều hướng */}
                 <div className="flex items-center gap-3">
                     <Link
                         to={`/movies/${currentMovie.slug}`}
@@ -138,13 +158,15 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
 
             {/* Cụm điều khiển góc phải dưới */}
             <div className="absolute bottom-14 right-6 lg:right-12 z-20 flex flex-col items-end gap-5">
-                <div className="bg-black/60 backdrop-blur-md border-l-2 border-amber-400 text-white text-xs font-bold px-3 py-1">
-                    {currentMovie.ageRating}
-                </div>
+                {currentMovie.ageRating && (
+                    <div className="bg-black/60 backdrop-blur-md border-l-2 border-amber-400 text-white text-xs font-bold px-3 py-1">
+                        {currentMovie.ageRating}
+                    </div>
+                )}
 
-                {currentMovie.videoUrl && !hasVideoError && (
+                {ytId && (
                     <button
-                        onClick={() => setIsMuted(!isMuted)}
+                        onClick={handleToggleMute}
                         title={isMuted ? "Bật tiếng" : "Tắt tiếng"}
                         className="w-10 h-10 rounded-full bg-black/50 hover:bg-black/80 border border-zinc-600 flex items-center justify-center text-white transition cursor-pointer"
                     >
@@ -160,8 +182,8 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
                                 onClick={() => setCurrentIndex(idx)}
                                 aria-label={`Slide ${idx + 1}`}
                                 className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${idx === currentIndex
-                                    ? "w-8 bg-white"
-                                    : "w-2.5 bg-zinc-500/70 hover:bg-zinc-400"
+                                        ? "w-8 bg-white"
+                                        : "w-2.5 bg-zinc-500/70 hover:bg-zinc-400"
                                     }`}
                             />
                         ))}

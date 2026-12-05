@@ -1,10 +1,14 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Play, Loader2, X, ArrowRight } from "lucide-react";
+import { Search, Play, Loader2, X, ArrowRight, Check } from "lucide-react";
 import { movieApi } from "../../api/movieApi";
 
-export function SearchBarDropdown() {
+export function SearchBarDropdown({
+    onSelectMovie,
+    placeholder = "Tên phim, diễn viên, thể loại...",
+    className = "",
+}) {
     const [isOpen, setIsOpen] = useState(false);
     const [input, setInput] = useState("");
     const [debouncedKeyword, setDebouncedKeyword] = useState("");
@@ -12,7 +16,8 @@ export function SearchBarDropdown() {
     const inputRef = useRef(null);
     const navigate = useNavigate();
 
-    // Debounce 350ms sau khi người dùng dừng gõ
+    const isPickerMode = typeof onSelectMovie === "function";
+
     useEffect(() => {
         const timer = setTimeout(() => {
             setDebouncedKeyword(input.trim());
@@ -20,7 +25,6 @@ export function SearchBarDropdown() {
         return () => clearTimeout(timer);
     }, [input]);
 
-    // Đóng dropdown khi click ra ngoài
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (containerRef.current && !containerRef.current.contains(event.target)) {
@@ -31,15 +35,14 @@ export function SearchBarDropdown() {
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
-    // Gợi ý mặc định khi chưa gõ từ khóa ("Tìm kiếm nhiều nhất")
+    // Chỉ tải gợi ý mặc định khi dùng ở Navbar (không bật ở Admin)
     const trendingQuery = useQuery({
         queryKey: ["search-trending-movies"],
         queryFn: () => movieApi.getLatestMovies(1),
         staleTime: 10 * 60_000,
-        enabled: isOpen && debouncedKeyword.length < 2,
+        enabled: !isPickerMode && isOpen && debouncedKeyword.length < 2,
     });
 
-    // Tìm kiếm trực tiếp khi gõ >= 2 ký tự
     const searchQuery = useQuery({
         queryKey: ["navbar-live-search", debouncedKeyword],
         queryFn: () => movieApi.searchMovies(debouncedKeyword, 1),
@@ -51,11 +54,15 @@ export function SearchBarDropdown() {
     const rawItems = isSearchingMode
         ? searchQuery.data?.items || []
         : trendingQuery.data?.items || [];
-    const previewMovies = rawItems.slice(0, 5); // Giới hạn đúng 5 bộ phim
+    const previewMovies = rawItems.slice(0, 5);
     const totalItems = searchQuery.data?.pagination?.totalItems || 0;
+
+    // Ở Admin (isPickerMode): chỉ mở dropdown khi đã gõ từ 2 ký tự trở lên
+    const shouldShowDropdown = isOpen && (!isPickerMode || isSearchingMode);
 
     const handleGoToFullSearch = (e) => {
         e?.preventDefault();
+        if (isPickerMode) return;
         const kw = input.trim();
         setIsOpen(false);
         if (kw.length >= 2) {
@@ -66,13 +73,15 @@ export function SearchBarDropdown() {
     };
 
     return (
-        <div ref={containerRef} className="relative">
-            {/* Ô nhập tìm kiếm trên Navbar */}
+        <div ref={containerRef} className={`relative ${className}`}>
+            {/* Ô nhập tìm kiếm */}
             <form
                 onSubmit={handleGoToFullSearch}
-                className={`flex items-center rounded-lg border transition-all duration-200 ${isOpen
-                    ? "w-64 sm:w-80 md:w-96 bg-zinc-900 border-emerald-400/60 shadow-lg"
-                    : "w-44 sm:w-64 md:w-72 bg-white/10 hover:bg-white/15 border-white/15"
+                className={`flex items-center rounded-lg border transition-all duration-200 ${isPickerMode
+                    ? "w-full bg-zinc-950 border-white/10 focus-within:border-emerald-400"
+                    : isOpen
+                        ? "w-64 sm:w-80 md:w-96 bg-zinc-900 border-emerald-400/60 shadow-lg"
+                        : "w-44 sm:w-64 md:w-72 bg-white/10 hover:bg-white/15 border-white/15"
                     }`}
             >
                 <input
@@ -84,7 +93,7 @@ export function SearchBarDropdown() {
                         setInput(e.target.value);
                         if (!isOpen) setIsOpen(true);
                     }}
-                    placeholder="Tên phim, diễn viên, thể loại..."
+                    placeholder={placeholder}
                     className="w-full bg-transparent px-3.5 py-2 text-xs sm:text-sm text-white placeholder-zinc-400 outline-none"
                 />
 
@@ -112,10 +121,12 @@ export function SearchBarDropdown() {
                 </button>
             </form>
 
-            {/* Dropdown kết quả thả xuống giống VieON */}
-            {isOpen && (
-                <div className="absolute right-0 mt-2 w-[340px] sm:w-[420px] rounded-xl bg-zinc-900/98 backdrop-blur-xl border border-white/15 shadow-2xl overflow-hidden z-50">
-                    {/* Tiêu đề dropdown */}
+            {/* Dropdown kết quả */}
+            {shouldShowDropdown && (
+                <div
+                    className={`absolute mt-2 rounded-xl bg-zinc-900/98 backdrop-blur-xl border border-white/15 shadow-2xl overflow-hidden z-50 ${isPickerMode ? "left-0 right-0 w-full" : "right-0 w-[340px] sm:w-[420px]"
+                        }`}
+                >
                     <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between bg-zinc-950/60">
                         <span className="text-xs sm:text-sm font-bold text-white">
                             {isSearchingMode
@@ -127,32 +138,60 @@ export function SearchBarDropdown() {
                         )}
                     </div>
 
-                    {/* Danh sách tối đa 5 phim */}
                     <div className="divide-y divide-white/5 max-h-[380px] overflow-y-auto">
                         {previewMovies.length > 0 ? (
-                            previewMovies.map((movie) => (
-                                <Link
-                                    key={movie._id}
-                                    to={`/movies/${movie.slug}`}
-                                    onClick={() => setIsOpen(false)}
-                                    className="group flex items-center gap-3.5 px-4 py-2.5 hover:bg-white/10 transition"
-                                >
-                                    <img
-                                        src={movie.thumb_url || movie.poster_url}
-                                        alt={movie.name}
-                                        className="w-24 h-14 object-cover rounded bg-zinc-800 shrink-0"
-                                    />
-                                    <div className="min-w-0 flex-1">
-                                        <h4 className="text-sm font-semibold text-zinc-100 truncate group-hover:text-emerald-400 transition">
-                                            {movie.name}
-                                        </h4>
-                                        <p className="text-xs text-zinc-400 truncate mt-0.5">
-                                            {movie.origin_name} {movie.year ? `(${movie.year})` : ""}
-                                        </p>
-                                    </div>
-                                    <Play className="w-4 h-4 text-zinc-300 fill-zinc-300 group-hover:text-emerald-400 group-hover:fill-emerald-400 shrink-0 transition" />
-                                </Link>
-                            ))
+                            previewMovies.map((movie) =>
+                                isPickerMode ? (
+                                    <button
+                                        key={movie._id || movie.slug}
+                                        type="button"
+                                        onClick={() => {
+                                            onSelectMovie(movie);
+                                            setInput("");
+                                            setDebouncedKeyword("");
+                                            setIsOpen(false);
+                                        }}
+                                        className="group flex w-full items-center gap-3.5 px-4 py-2.5 text-left hover:bg-emerald-400/15 transition cursor-pointer"
+                                    >
+                                        <img
+                                            src={movie.thumb_url || movie.poster_url}
+                                            alt={movie.name}
+                                            className="w-20 h-12 object-cover rounded bg-zinc-800 shrink-0"
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                            <h4 className="text-sm font-semibold text-zinc-100 truncate group-hover:text-emerald-400 transition">
+                                                {movie.name}
+                                            </h4>
+                                            <p className="text-xs text-zinc-400 truncate mt-0.5">
+                                                {movie.origin_name} {movie.year ? `(${movie.year})` : ""}
+                                            </p>
+                                        </div>
+
+                                    </button>
+                                ) : (
+                                    <Link
+                                        key={movie._id}
+                                        to={`/movies/${movie.slug}`}
+                                        onClick={() => setIsOpen(false)}
+                                        className="group flex items-center gap-3.5 px-4 py-2.5 hover:bg-white/10 transition"
+                                    >
+                                        <img
+                                            src={movie.thumb_url || movie.poster_url}
+                                            alt={movie.name}
+                                            className="w-24 h-14 object-cover rounded bg-zinc-800 shrink-0"
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                            <h4 className="text-sm font-semibold text-zinc-100 truncate group-hover:text-emerald-400 transition">
+                                                {movie.name}
+                                            </h4>
+                                            <p className="text-xs text-zinc-400 truncate mt-0.5">
+                                                {movie.origin_name} {movie.year ? `(${movie.year})` : ""}
+                                            </p>
+                                        </div>
+                                        <Play className="w-4 h-4 text-zinc-300 fill-zinc-300 group-hover:text-emerald-400 group-hover:fill-emerald-400 shrink-0 transition" />
+                                    </Link>
+                                )
+                            )
                         ) : !searchQuery.isFetching && !trendingQuery.isFetching ? (
                             <div className="px-4 py-8 text-center text-xs text-zinc-400">
                                 Không tìm thấy phim nào khớp với từ khóa này.
@@ -160,8 +199,7 @@ export function SearchBarDropdown() {
                         ) : null}
                     </div>
 
-                    {/* Nút Xem tất cả để chuyển sang SearchPage */}
-                    {isSearchingMode && previewMovies.length > 0 && (
+                    {!isPickerMode && isSearchingMode && previewMovies.length > 0 && (
                         <button
                             type="button"
                             onClick={handleGoToFullSearch}

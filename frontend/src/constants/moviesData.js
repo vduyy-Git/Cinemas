@@ -30,7 +30,7 @@ export const HERO_MOVIES = [
             "Paul Atreides hợp nhất với người Fremen trên hành tinh sa mạc Arrakis để bắt đầu hành trình báo thù những kẻ đã hủy hoại gia tộc của anh.",
         backdrop:
             "https://images.unsplash.com/photo-1509347528160-9a9e33742cdb?q=80&w=1920&auto=format&fit=crop",
-        videoUrl: "/videos/dune-2.mp4",
+        videoUrl: "https://www.youtube.com/watch?v=Way9Dexny3w",
     },
     {
         id: 2,
@@ -44,7 +44,7 @@ export const HERO_MOVIES = [
             "Khi Trái Đất dần trở nên không thể sinh sống trong tương lai, một nhóm phi hành gia phải du hành qua lỗ sâu vũ trụ để tìm kiếm ngôi nhà mới cho nhân loại.",
         backdrop:
             "https://images.unsplash.com/photo-1462331940025-496dfbfc7564?q=80&w=1920&auto=format&fit=crop",
-        videoUrl: "/videos/interstellar.mp4",
+        videoUrl: "https://www.youtube.com/watch?v=zSWdZVtXT7E",
     },
     {
         id: 3,
@@ -58,7 +58,7 @@ export const HERO_MOVIES = [
             "Câu chuyện về nhà vật lý lý thuyết J. Robert Oppenheimer và vai trò của ông trong việc phát triển những vũ khí hạt nhân đầu tiên trong Dự án Manhattan.",
         backdrop:
             "https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=1920&auto=format&fit=crop",
-        videoUrl: "/videos/oppenheimer.mp4",
+        videoUrl: "https://www.youtube.com/watch?v=uYPbbksJxIg",
     },
     {
         id: 4,
@@ -72,6 +72,6 @@ export const HERO_MOVIES = [
             "Hai vị vua cổ đại Godzilla và Kong phải gạt bỏ hiềm khích để cùng nhau đối mặt với một mối đe dọa khổng lồ chưa từng được biết đến ẩn sâu trong Trái Đất Rỗng.",
         backdrop:
             "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=1920&auto=format&fit=crop",
-        videoUrl: "/videos/godzilla-kong.mp4",
+        videoUrl: "https://www.youtube.com/watch?v=lV1OOlGwExM",
     },
 ];
