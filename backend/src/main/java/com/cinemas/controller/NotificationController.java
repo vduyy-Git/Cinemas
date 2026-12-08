@@ -5,12 +5,13 @@ import com.cinemas.dtoresponse.ApiResponse;
 import com.cinemas.dtoresponse.NotificationResponse;
 import com.cinemas.service.NotificationService;
 import jakarta.validation.Valid;
-import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 public class NotificationController {
@@ -20,34 +21,40 @@ public class NotificationController {
         this.service = service;
     }
 
-    @GetMapping("/me/notifications")
-    public ApiResponse<Page<NotificationResponse>> list(@AuthenticationPrincipal Jwt jwt,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
-            @RequestParam(defaultValue = "false") boolean unreadOnly) {
-        return ApiResponse.success(service.list(jwt.getSubject(), page, size, unreadOnly));
+    // Public: Hiển thị trên đầu khung bình luận của từng phim
+    @GetMapping("/notifications/public")
+    public ApiResponse<List<NotificationResponse>> listPublic(@RequestParam(required = false) String movieSlug) {
+        return ApiResponse.success(service.listActiveForMovie(movieSlug));
     }
 
-    @GetMapping("/me/notifications/unread-count")
-    public ApiResponse<Long> unreadCount(@AuthenticationPrincipal Jwt jwt) {
-        return ApiResponse.success(service.unreadCount(jwt.getSubject()));
+    // Admin: Xem toàn bộ danh sách thông báo đã đăng
+    @GetMapping("/admin/notifications")
+    @PreAuthorize("hasAnyRole('admin','moderator')")
+    public ApiResponse<List<NotificationResponse>> listAdmin() {
+        return ApiResponse.success(service.listAllForAdmin());
     }
 
-    @PatchMapping("/me/notifications/{id}/read")
-    public ApiResponse<NotificationResponse> markRead(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        return ApiResponse.success(service.markRead(jwt.getSubject(), id));
-    }
-
-    @DeleteMapping("/me/notifications/{id}")
-    public ApiResponse<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        service.deleteOwn(jwt.getSubject(), id);
-        return ApiResponse.success("Notification deleted");
-    }
-
+    // Admin: Đăng thông báo mới
     @PostMapping("/admin/notifications")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyRole('admin','moderator')")
     public ApiResponse<NotificationResponse> send(@AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody NotificationRequest request) {
-        return ApiResponse.success("Notification sent", service.send(jwt.getSubject(), request));
+        return ApiResponse.success("Đã đăng thông báo", service.send(jwt.getSubject(), request));
+    }
+
+    // Admin: Ẩn / Hiện thông báo
+    @PatchMapping("/admin/notifications/{id}/toggle")
+    @PreAuthorize("hasAnyRole('admin','moderator')")
+    public ApiResponse<NotificationResponse> toggle(@PathVariable Long id) {
+        return ApiResponse.success(service.toggleActive(id));
+    }
+
+    // Admin: Xóa thông báo
+    @DeleteMapping("/admin/notifications/{id}")
+    @PreAuthorize("hasAnyRole('admin','moderator')")
+    public ApiResponse<Void> delete(@PathVariable Long id) {
+        service.delete(id);
+        return ApiResponse.success("Đã xóa thông báo");
     }
 }

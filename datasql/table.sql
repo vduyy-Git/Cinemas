@@ -275,16 +275,40 @@ create index on reports (user_id);
 -- =====================================================
 -- 9. THÔNG BÁO
 -- =====================================================
-create table notifications (
-  id bigserial primary key,
-  user_id uuid not null references profiles(id) on delete cascade,
-  title text not null,
-  body text,
+
+CREATE TABLE notifications (
+  id bigserial PRIMARY KEY,
+  author_id uuid REFERENCES profiles(id) ON DELETE SET NULL, -- Admin đăng thông báo
+  movie_slug text,                                           -- NULL = hiện ở TẤT CẢ phim; có giá trị = chỉ hiện ở phim đó
+  title text NOT NULL,
+  body text NOT NULL,
   link text,
-  is_read boolean not null default false,
-  created_at timestamptz not null default now()
+  is_active boolean NOT NULL DEFAULT true,                   -- Bật/tắt hiển thị trên đầu bình luận
+  created_at timestamptz NOT NULL DEFAULT now()
 );
-create index on notifications (user_id, is_read, created_at desc);
+
+-- Index tối ưu tốc độ query khi load trang phim
+CREATE INDEX idx_notifications_active_created
+  ON notifications (is_active, created_at DESC);
+
+-- Bật RLS (Row Level Security)
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+
+-- Ai cũng đọc được thông báo đang bật (kể cả khách chưa đăng nhập)
+CREATE POLICY "Public can read active notifications"
+  ON notifications FOR SELECT
+  USING (is_active = true);
+
+-- Chỉ Admin/Moderator mới được thêm/sửa/xóa thông báo
+CREATE POLICY "Admins can manage notifications"
+  ON notifications FOR ALL
+  USING (
+    EXISTS (
+      SELECT 1 FROM profiles
+      WHERE profiles.id = auth.uid()
+        AND profiles.role IN ('admin', 'moderator')
+    )
+  );
 
 
 -- =====================================================

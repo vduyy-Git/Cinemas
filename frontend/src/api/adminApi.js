@@ -14,7 +14,12 @@ export const adminApi = {
         remove: async (id) => (await backendApi.delete(`/banners/${id}`)).data,
     },
     notifications: {
+        listPublic: async (movieSlug) =>
+            (await backendApi.get("/notifications/public", { params: { movieSlug } })).data,
+        listAdmin: async () => (await backendApi.get("/admin/notifications")).data,
         send: async (payload) => (await backendApi.post("/admin/notifications", payload)).data,
+        toggle: async (id) => (await backendApi.patch(`/admin/notifications/${id}/toggle`)).data,
+        remove: async (id) => (await backendApi.delete(`/admin/notifications/${id}`)).data,
     },
 };
 

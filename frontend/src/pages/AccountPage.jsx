@@ -2,12 +2,8 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import {
-    Bell,
     Bookmark,
-    Check,
-    CheckCheck,
     Clock3,
-    ExternalLink,
     Film,
     Loader2,
     LogOut,
@@ -26,7 +22,6 @@ const TABS = [
     { id: "profile", label: "Hồ sơ cá nhân", icon: UserRound },
     { id: "favorites", label: "Tủ phim yêu thích", icon: Bookmark },
     { id: "history", label: "Lịch sử đã xem", icon: Clock3 },
-    { id: "notifications", label: "Hộp thư thông báo", icon: Bell },
 ];
 
 function formatDate(value) {
@@ -67,10 +62,6 @@ export function AccountPage() {
     const profile = useQuery({ queryKey: ["account-profile"], queryFn: accountApi.profile.get });
     const favorites = useQuery({ queryKey: ["account-favorites"], queryFn: accountApi.favorites.list });
     const history = useQuery({ queryKey: ["account-watch-history"], queryFn: accountApi.watchHistory.list });
-    const notifications = useQuery({
-        queryKey: ["account-notifications"],
-        queryFn: () => accountApi.notifications.list({ size: 50 }),
-    });
 
     useEffect(() => {
         if (!profile.data) return;
@@ -107,24 +98,6 @@ export function AccountPage() {
         onError: (error) => toast.error(getApiErrorMessage(error)),
     });
 
-    const markRead = useMutation({
-        mutationFn: accountApi.notifications.markRead,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["account-notifications"] });
-            queryClient.invalidateQueries({ queryKey: ["notification-unread-count"] });
-        },
-        onError: (error) => toast.error(getApiErrorMessage(error)),
-    });
-
-    const removeNotification = useMutation({
-        mutationFn: accountApi.notifications.remove,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["account-notifications"] });
-            queryClient.invalidateQueries({ queryKey: ["notification-unread-count"] });
-        },
-        onError: (error) => toast.error(getApiErrorMessage(error)),
-    });
-
     const handleSignOut = async () => {
         try {
             await signOut();
@@ -136,12 +109,10 @@ export function AccountPage() {
         }
     };
 
-    const isLoading = profile.isLoading || favorites.isLoading || history.isLoading || notifications.isLoading;
-    const loadError = profile.error || favorites.error || history.error || notifications.error;
+    const isLoading = profile.isLoading || favorites.isLoading || history.isLoading;
+    const loadError = profile.error || favorites.error || history.error;
     const favoriteItems = favorites.data || [];
     const historyItems = history.data || [];
-    const noticeItems = notifications.data?.content || [];
-    const unreadNoticeCount = noticeItems.filter((item) => !item.read).length;
 
     const currentName = profile.data?.displayName || displayName || user?.email?.split("@")[0] || "Thành viên";
     const initialLetter = currentName.slice(0, 1).toUpperCase();
@@ -221,8 +192,8 @@ export function AccountPage() {
                             </div>
                         </div>
 
-                        {/* 3 THẺ THỐNG KÊ NHANH */}
-                        <div className="mt-6 grid grid-cols-3 gap-3 border-t border-white/10 pt-5">
+                        {/* Thẻ thống kê nhanh */}
+                        <div className="mt-6 grid grid-cols-2 gap-3 border-t border-white/10 pt-5">
                             <button
                                 type="button"
                                 onClick={() => setActiveTab("favorites")}
@@ -251,19 +222,6 @@ export function AccountPage() {
                                 </p>
                             </button>
 
-                            <button
-                                type="button"
-                                onClick={() => setActiveTab("notifications")}
-                                className="group rounded-2xl border border-white/5 bg-white/[0.03] p-3.5 text-left transition hover:border-amber-400/40 hover:bg-amber-400/5 cursor-pointer"
-                            >
-                                <div className="flex items-center justify-between text-xs text-zinc-400">
-                                    <span>Thông báo mới</span>
-                                    <Bell className="h-4 w-4 text-amber-400" />
-                                </div>
-                                <p className="mt-1.5 text-xl font-extrabold text-white group-hover:text-amber-300 sm:text-2xl">
-                                    {unreadNoticeCount}
-                                </p>
-                            </button>
                         </div>
                     </div>
                 </div>
@@ -274,22 +232,15 @@ export function AccountPage() {
                     <nav className="flex gap-2 overflow-x-auto rounded-2xl border border-white/10 bg-zinc-900/60 p-2.5 backdrop-blur-md lg:flex-col lg:self-start">
                         {TABS.map(({ id, label, icon: Icon }) => {
                             const isActive = activeTab === id;
-                            const badgeCount =
-                                id === "favorites"
-                                    ? favoriteItems.length
-                                    : id === "history"
-                                        ? historyItems.length
-                                        : id === "notifications"
-                                            ? unreadNoticeCount
-                                            : 0;
+                            const badgeCount = id === "favorites" ? favoriteItems.length : id === "history" ? historyItems.length : 0;
 
                             return (
                                 <button
                                     key={id}
                                     onClick={() => setActiveTab(id)}
                                     className={`inline-flex shrink-0 items-center gap-3 rounded-xl px-4 py-3 text-left text-sm transition cursor-pointer ${isActive
-                                            ? "bg-gradient-to-r from-emerald-400 to-teal-400 font-bold text-zinc-950 shadow-lg shadow-emerald-500/20"
-                                            : "text-zinc-300 hover:bg-white/5 hover:text-white"
+                                        ? "bg-gradient-to-r from-emerald-400 to-teal-400 font-bold text-zinc-950 shadow-lg shadow-emerald-500/20"
+                                        : "text-zinc-300 hover:bg-white/5 hover:text-white"
                                         }`}
                                 >
                                     <Icon className="h-4 w-4 shrink-0" />
@@ -297,10 +248,8 @@ export function AccountPage() {
                                     {badgeCount > 0 && (
                                         <span
                                             className={`rounded-full px-2 py-0.5 text-xs font-bold ${isActive
-                                                    ? "bg-zinc-950/20 text-zinc-950"
-                                                    : id === "notifications"
-                                                        ? "bg-amber-400 text-zinc-950"
-                                                        : "bg-white/10 text-zinc-300"
+                                                ? "bg-zinc-950/20 text-zinc-950"
+                                                : "bg-white/10 text-zinc-300"
                                                 }`}
                                         >
                                             {badgeCount}
@@ -577,100 +526,7 @@ export function AccountPage() {
                                     </div>
                                 )}
                             </div>
-                        ) : (
-                            <div>
-                                <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
-                                    <div>
-                                        <h2 className="text-xl font-bold text-white">Hộp thư thông báo</h2>
-                                        <p className="mt-1 text-sm text-zinc-400">
-                                            Cập nhật tập phim mới và thông báo từ hệ thống CineON.
-                                        </p>
-                                    </div>
-                                    {unreadNoticeCount > 0 && (
-                                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300">
-                                            <CheckCheck className="h-3.5 w-3.5" /> {unreadNoticeCount} chưa đọc
-                                        </span>
-                                    )}
-                                </div>
-
-                                {noticeItems.length === 0 ? (
-                                    <EmptyState
-                                        icon={Bell}
-                                        title="Không có thông báo mới"
-                                        description="Khi phim bạn theo dõi có tập mới hoặc quản trị viên gửi thông báo, tin nhắn sẽ hiện tại đây."
-                                    />
-                                ) : (
-                                    <div className="space-y-3">
-                                        {noticeItems.map((item) => (
-                                            <article
-                                                key={item.id}
-                                                className={`rounded-2xl border p-4 transition ${item.read
-                                                        ? "border-white/10 bg-zinc-950/40"
-                                                        : "border-emerald-400/35 bg-gradient-to-r from-emerald-500/10 to-transparent"
-                                                    }`}
-                                            >
-                                                <div className="flex items-start gap-3.5">
-                                                    <div
-                                                        className={`mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${item.read
-                                                                ? "bg-white/5 text-zinc-400"
-                                                                : "bg-emerald-400/20 text-emerald-300"
-                                                            }`}
-                                                    >
-                                                        <Bell className="h-4 w-4" />
-                                                    </div>
-
-                                                    <div className="min-w-0 flex-1">
-                                                        <div className="flex items-center gap-2">
-                                                            <h3 className="font-bold text-white">{item.title}</h3>
-                                                            {!item.read && (
-                                                                <span className="rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-extrabold text-zinc-950">
-                                                                    MỚI
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        {item.body && (
-                                                            <p className="mt-1 text-sm leading-relaxed text-zinc-300">
-                                                                {item.body}
-                                                            </p>
-                                                        )}
-                                                        <div className="mt-2.5 flex flex-wrap items-center gap-4 text-xs text-zinc-500">
-                                                            <span>{formatDate(item.createdAt)}</span>
-                                                            {item.link && (
-                                                                <Link
-                                                                    to={item.link}
-                                                                    className="inline-flex items-center gap-1 font-semibold text-emerald-300 hover:underline"
-                                                                >
-                                                                    Xem ngay <ExternalLink className="h-3 w-3" />
-                                                                </Link>
-                                                            )}
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="flex items-center gap-1">
-                                                        {!item.read && (
-                                                            <button
-                                                                onClick={() => markRead.mutate(item.id)}
-                                                                title="Đánh dấu đã đọc"
-                                                                className="rounded-xl p-2 text-emerald-300 transition hover:bg-emerald-400/15 cursor-pointer"
-                                                            >
-                                                                <Check className="h-4 w-4" />
-                                                            </button>
-                                                        )}
-                                                        <button
-                                                            onClick={() => removeNotification.mutate(item.id)}
-                                                            title="Xóa thông báo"
-                                                            className="rounded-xl p-2 text-zinc-500 transition hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
-                                                        >
-                                                            <Trash2 className="h-4 w-4" />
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </article>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        )}
+                        ) : null}
                     </section>
                 </div>
             </div>

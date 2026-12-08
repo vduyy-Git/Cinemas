@@ -49,6 +49,7 @@ function MovieCard({ movie }) {
 }
 
 export function MovieSections() {
+
     const [currentPage, setCurrentPage] = useState(1);
     const sliderRef = useRef(null);
     const listSectionRef = useRef(null);
@@ -218,8 +219,8 @@ export function MovieSections() {
                                             key={page}
                                             onClick={() => handlePageChange(page)}
                                             className={`min-w-[36px] h-9 px-2.5 rounded-md text-xs font-bold border transition cursor-pointer ${currentPage === page
-                                                    ? "bg-emerald-500 text-black border-emerald-400 shadow-md shadow-emerald-500/20"
-                                                    : "bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border-white/10"
+                                                ? "bg-emerald-500 text-black border-emerald-400 shadow-md shadow-emerald-500/20"
+                                                : "bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border-white/10"
                                                 }`}
                                         >
                                             {page}
@@ -255,8 +256,8 @@ export function MovieSections() {
                                     key={movie._id}
                                     to={`/movies/${movie.slug}`}
                                     className={`flex items-center gap-3.5 p-2 rounded-md transition ${idx % 2 === 1
-                                            ? "bg-zinc-900/90"
-                                            : "bg-transparent hover:bg-zinc-900/50"
+                                        ? "bg-zinc-900/90"
+                                        : "bg-transparent hover:bg-zinc-900/50"
                                         }`}
                                 >
                                     <img
@@ -274,8 +275,8 @@ export function MovieSections() {
                                                 <Star
                                                     key={starIdx}
                                                     className={`w-3.5 h-3.5 ${starIdx < starCount
-                                                            ? "text-amber-400 fill-amber-400"
-                                                            : "text-zinc-600"
+                                                        ? "text-amber-400 fill-amber-400"
+                                                        : "text-zinc-600"
                                                         }`}
                                                 />
                                             ))}

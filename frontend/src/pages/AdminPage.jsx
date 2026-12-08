@@ -153,14 +153,15 @@ export function AdminPage() {
     const sendNotification = useMutation({
         mutationFn: () =>
             adminApi.notifications.send({
-                ...notice,
-                userId: notice.userId.trim(),
-                body: notice.body.trim() || null,
+                title: notice.title.trim(),
+                body: notice.body.trim(),
                 link: notice.link.trim() || null,
+                movieSlug: notice.movieSlug?.trim() || null,
             }),
         onSuccess: () => {
-            setNotice({ userId: "", title: "", body: "", link: "" });
-            toast.success("Đã gửi thông báo tới người dùng.");
+            setNotice({ title: "", body: "", link: "", movieSlug: "" });
+            queryClient.invalidateQueries({ queryKey: ["pinned-notifications"] });
+            toast.success("Đã đăng thông báo lên đầu bình luận!");
         },
         onError: (error) => toast.error(getAdminErrorMessage(error)),
     });
@@ -254,8 +255,8 @@ export function AdminPage() {
                                     key={item.id}
                                     onClick={() => setTab(item.id)}
                                     className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition cursor-pointer ${active
-                                            ? "bg-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20"
-                                            : "border border-white/10 bg-zinc-950/60 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                                        ? "bg-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20"
+                                        : "border border-white/10 bg-zinc-950/60 text-zinc-300 hover:bg-zinc-800 hover:text-white"
                                         }`}
                                 >
                                     <Icon className="h-4 w-4" />
@@ -292,8 +293,8 @@ export function AdminPage() {
                                         key={st.value}
                                         onClick={() => setReportFilter(st.value)}
                                         className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${reportFilter === st.value
-                                                ? "bg-white text-zinc-950"
-                                                : "bg-zinc-950/80 text-zinc-400 hover:text-white"
+                                            ? "bg-white text-zinc-950"
+                                            : "bg-zinc-950/80 text-zinc-400 hover:text-white"
                                             }`}
                                     >
                                         {st.label}
@@ -431,8 +432,8 @@ export function AdminPage() {
                                             <article
                                                 key={banner.id}
                                                 className={`overflow-hidden rounded-2xl border transition ${isEditing
-                                                        ? "border-emerald-400 bg-emerald-950/20 shadow-lg shadow-emerald-500/10"
-                                                        : "border-white/10 bg-zinc-900/60 hover:border-white/20"
+                                                    ? "border-emerald-400 bg-emerald-950/20 shadow-lg shadow-emerald-500/10"
+                                                    : "border-white/10 bg-zinc-900/60 hover:border-white/20"
                                                     }`}
                                             >
                                                 <div className="flex flex-col gap-4 p-4 sm:flex-row">
@@ -455,8 +456,8 @@ export function AdminPage() {
                                                                 </h3>
                                                                 <span
                                                                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${banner.active
-                                                                            ? "bg-emerald-500/15 text-emerald-300"
-                                                                            : "bg-zinc-800 text-zinc-400"
+                                                                        ? "bg-emerald-500/15 text-emerald-300"
+                                                                        : "bg-zinc-800 text-zinc-400"
                                                                         }`}
                                                                 >
                                                                     {banner.active ? "Đang hiện" : "Đang ẩn"}
@@ -758,7 +759,7 @@ export function AdminPage() {
                     </section>
                 )}
 
-                {/* TAB 3: GỬI THÔNG BÁO */}
+                {/* TAB 3: ĐĂNG THÔNG BÁO GHIM TRÊN ĐẦU BÌNH LUẬN */}
                 {tab === "notifications" && (
                     <form
                         onSubmit={(e) => {
@@ -768,22 +769,11 @@ export function AdminPage() {
                         className="mt-6 max-w-2xl space-y-4 rounded-3xl border border-white/10 bg-zinc-900/60 p-6 sm:p-8"
                     >
                         <div className="border-b border-white/10 pb-4">
-                            <h2 className="text-lg font-bold">Gửi thông báo hệ thống</h2>
+                            <h2 className="text-lg font-bold">Đăng thông báo ghim trên đầu bình luận</h2>
                             <p className="text-xs text-zinc-400">
-                                Gửi thông báo trực tiếp tới hộp thư của người dùng theo UUID tài khoản
+                                Thông báo này sẽ hiển thị nổi bật trên cùng khu vực bình luận của toàn bộ phim
                             </p>
                         </div>
-
-                        <label className="block space-y-1.5 text-xs font-medium text-zinc-300">
-                            <span>UUID người nhận *</span>
-                            <input
-                                required
-                                value={notice.userId}
-                                onChange={(e) => setNotice((v) => ({ ...v, userId: e.target.value }))}
-                                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                                className={inputClass}
-                            />
-                        </label>
 
                         <label className="block space-y-1.5 text-xs font-medium text-zinc-300">
                             <span>Tiêu đề thông báo *</span>
@@ -791,30 +781,43 @@ export function AdminPage() {
                                 required
                                 value={notice.title}
                                 onChange={(e) => setNotice((v) => ({ ...v, title: e.target.value }))}
-                                placeholder="VD: Phim bạn theo dõi đã có tập mới!"
+                                placeholder="VD: Tin quan trọng · Cập nhật server mới siêu mượt!"
                                 className={inputClass}
                             />
                         </label>
 
                         <label className="block space-y-1.5 text-xs font-medium text-zinc-300">
-                            <span>Đường dẫn điều hướng (Tùy chọn)</span>
-                            <input
-                                value={notice.link}
-                                onChange={(e) => setNotice((v) => ({ ...v, link: e.target.value }))}
-                                placeholder="/movies/ten-phim"
-                                className={inputClass}
-                            />
-                        </label>
-
-                        <label className="block space-y-1.5 text-xs font-medium text-zinc-300">
-                            <span>Nội dung chi tiết</span>
+                            <span>Nội dung thông báo *</span>
                             <textarea
+                                required
                                 value={notice.body}
                                 onChange={(e) => setNotice((v) => ({ ...v, body: e.target.value }))}
-                                placeholder="Nhập nội dung lời nhắn..."
-                                className={`${inputClass} min-h-24`}
+                                placeholder="Nhập nội dung lời nhắn gửi tới toàn bộ người xem..."
+                                className={`${inputClass} min-h-28`}
                             />
                         </label>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <label className="block space-y-1.5 text-xs font-medium text-zinc-300">
+                                <span>Áp dụng cho phim (Để trống = Tất cả phim)</span>
+                                <input
+                                    value={notice.movieSlug || ""}
+                                    onChange={(e) => setNotice((v) => ({ ...v, movieSlug: e.target.value }))}
+                                    placeholder="VD: dao-pho-va-piano"
+                                    className={inputClass}
+                                />
+                            </label>
+
+                            <label className="block space-y-1.5 text-xs font-medium text-zinc-300">
+                                <span>Đường dẫn đính kèm (Tùy chọn)</span>
+                                <input
+                                    value={notice.link}
+                                    onChange={(e) => setNotice((v) => ({ ...v, link: e.target.value }))}
+                                    placeholder="https://... hoặc /movies/..."
+                                    className={inputClass}
+                                />
+                            </label>
+                        </div>
 
                         <button
                             type="submit"
@@ -822,7 +825,7 @@ export function AdminPage() {
                             className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-5 py-3 text-sm font-extrabold text-zinc-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300 disabled:opacity-50 cursor-pointer"
                         >
                             <Send className="h-4 w-4" />
-                            <span>{sendNotification.isPending ? "Đang gửi..." : "Gửi thông báo"}</span>
+                            <span>{sendNotification.isPending ? "Đang đăng..." : "Đăng thông báo lên bình luận"}</span>
                         </button>
                     </form>
                 )}
