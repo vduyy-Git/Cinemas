@@ -115,7 +115,8 @@ public class SecurityConfig {
                 })
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/movies/**", "/banners/**", "/comments/**", "/api/ai/**",
+                        .requestMatchers("/movies/**", "/banners/**", "/comments/**", "/api/ai/**", "/vip/movies",
+                                "/vip/check/**",
                                 "/notifications/public",
                                 "/actuator/health")
                         .permitAll()

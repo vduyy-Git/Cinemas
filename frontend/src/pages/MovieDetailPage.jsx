@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useMovieDetail } from "../hooks/useMovies";
 import { MovieBusinessPanel } from "../components/watch/MovieBusinessPanel";
@@ -21,6 +21,10 @@ import {
 export function MovieDetailPage() {
     const { slug } = useParams();
     const { data, isLoading, isError } = useMovieDetail(slug);
+    useEffect(() => {
+        window.scrollTo(0, 0);
+    }, [slug]);
+
     const movie = data?.movie;
     const servers = Array.isArray(data?.episodes) ? data.episodes : [];
     const episodes = Array.isArray(servers[0]?.server_data) ? servers[0].server_data : [];

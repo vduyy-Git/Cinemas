@@ -18,8 +18,10 @@ import {
     Sparkles,
     Trash2,
     Video,
+    Crown,
 } from "lucide-react";
 import { adminApi, getAdminErrorMessage } from "../api/adminApi";
+import { vipApi } from "../api/vipApi";
 import { useAuth } from "../context/AuthContext";
 import { Navbar } from "../components/common/Navbar";
 import { SearchBarDropdown } from "../components/common/SearchBarDropdown";
@@ -62,6 +64,40 @@ export function AdminPage() {
     const [isFillingDetail, setIsFillingDetail] = useState(false);
 
     const queryClient = useQueryClient();
+
+    const vipMovies = useQuery({
+        queryKey: ["admin-vip-movies"],
+        queryFn: vipApi.listMovies,
+        enabled: canModerate,
+    });
+
+    const addVipMovie = useMutation({
+        mutationFn: (movie) =>
+            vipApi.addMovie({
+                movieSlug: movie.slug,
+                movieTitle: movie.name || movie.origin_name || movie.slug,
+                posterUrl: movie.poster_url || movie.thumb_url || null,
+            }),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["admin-vip-movies"] });
+            queryClient.invalidateQueries({ queryKey: ["vip-access"] });
+            toast.success("Đã gắn nhãn VIP cho phim!");
+        },
+        onError: (err) => toast.error(getAdminErrorMessage(err)),
+    });
+
+    const removeVipMovie = useMutation({
+        mutationFn: vipApi.removeMovie,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["admin-vip-movies"] });
+            queryClient.invalidateQueries({ queryKey: ["vip-access"] });
+            toast.success("Đã gỡ phim khỏi danh sách VIP.");
+        },
+        onError: (err) => toast.error(getAdminErrorMessage(err)),
+    });
+
+    const vipMovieList = vipMovies.data?.data || vipMovies.data || [];
+
 
     const reports = useQuery({
         queryKey: ["admin-reports"],
@@ -195,9 +231,9 @@ export function AdminPage() {
         ...(isAdmin
             ? [{ id: "banners", label: "Banner trang chủ", icon: Clapperboard, count: sortedBanners.length }]
             : []),
+        { id: "vip", label: "Phim VIP", icon: Crown, count: vipMovieList.length },
         { id: "notifications", label: "Gửi thông báo", icon: Bell },
     ];
-
     return (
         <div className="min-h-screen bg-[#07090d] text-white">
             {/* Thanh Navbar chính của CineON */}
@@ -755,6 +791,61 @@ export function AdminPage() {
                                     </div>
                                 </div>
                             )}
+                        </div>
+                    </section>
+                )}
+
+                {/* TAB: QUẢN LÝ PHIM VIP */}
+                {tab === "vip" && (
+                    <section className="mt-6 space-y-6 rounded-3xl border border-white/10 bg-zinc-900/50 p-6">
+                        <div className="border-b border-white/10 pb-4">
+                            <h2 className="flex items-center gap-2 text-lg font-bold text-amber-300">
+                                <Crown className="h-5 w-5 fill-current" />
+                                <span>Quản lý danh sách Phim VIP ({vipMovieList.length})</span>
+                            </h2>
+                            <p className="mt-1 text-xs text-zinc-400">
+                                Tìm phim từ kho dữ liệu và bấm chọn để gắn nhãn VIP (người dùng cần gói VIP để xem, Admin được xem miễn phí)
+                            </p>
+                        </div>
+
+                        {/* Ô tìm kiếm thêm phim VIP */}
+                        <div className="max-w-xl rounded-2xl border border-amber-400/30 bg-amber-950/15 p-4">
+                            <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-amber-300">
+                                Thêm phim vào danh sách VIP
+                            </label>
+                            <SearchBarDropdown
+                                placeholder="Gõ tên phim cần gắn nhãn VIP..."
+                                onSelectMovie={(movie) => addVipMovie.mutate(movie)}
+                            />
+                        </div>
+
+                        {/* Danh sách phim đang là VIP */}
+                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                            {vipMovieList.map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="flex items-center gap-3.5 rounded-2xl border border-amber-400/20 bg-zinc-950/70 p-3.5"
+                                >
+                                    <img
+                                        src={item.posterUrl}
+                                        alt={item.movieTitle}
+                                        className="h-20 w-14 shrink-0 rounded-lg object-cover bg-zinc-800"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                        <span className="inline-flex items-center gap-1 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-zinc-950">
+                                            <Crown className="h-2.5 w-2.5 fill-current" /> VIP
+                                        </span>
+                                        <h3 className="mt-1 truncate text-sm font-bold text-white">{item.movieTitle}</h3>
+                                        <p className="truncate text-xs text-zinc-500">/{item.movieSlug}</p>
+                                        <button
+                                            onClick={() => removeVipMovie.mutate(item.id)}
+                                            className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-red-400 hover:text-red-300 cursor-pointer"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" /> Gỡ VIP
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
                         </div>
                     </section>
                 )}

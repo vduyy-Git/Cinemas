@@ -16,10 +16,14 @@ import {
     Maximize2,
     Minimize2,
     ChevronDown,
+    Crown,
+    Lock,
 } from "lucide-react";
 import { useMovieDetail } from "../hooks/useMovies";
 import { useAuth } from "../context/AuthContext";
 import { accountApi } from "../api/accountApi";
+import { vipApi } from "../api/vipApi";
+import { VipModal } from "../components/common/VipModal";
 import { MovieBusinessPanel } from "../components/watch/MovieBusinessPanel";
 
 export function WatchPage() {
@@ -32,9 +36,24 @@ export function WatchPage() {
     const [isCropFill, setIsCropFill] = useState(true); // Phủ kín 100% khung hình, bỏ 2 dải đen trên dưới
     const [showOverlay, setShowOverlay] = useState(true);
     const [durationSeconds, setDurationSeconds] = useState(0);
+    const [vipModalOpen, setVipModalOpen] = useState(false);
+
     const currentTimeRef = useRef(0);
     const lastSavedSecondRef = useRef(0);
-    const { user } = useAuth();
+    const { user, role } = useAuth();
+
+    // Kiểm tra quyền truy cập phim VIP
+    const vipAccess = useQuery({
+        queryKey: ["vip-access", slug, user?.id],
+        queryFn: () => vipApi.checkAccess(slug),
+        enabled: Boolean(slug),
+    });
+
+    const accessData = vipAccess.data?.data || vipAccess.data;
+    const isStaff = role === "admin" || role === "moderator";
+    const isVipMovie = Boolean(accessData?.vipMovie);
+    const canWatchVip = isStaff || (accessData ? Boolean(accessData.canWatch) : true);
+    const isLockedByVip = isVipMovie && !canWatchVip;
 
     const movie = data?.movie;
     const episodes = data?.episodes || [];
@@ -54,31 +73,38 @@ export function WatchPage() {
     const savedHistory = useQuery({
         queryKey: ["watch-history-resume", user?.id, movie?.slug],
         queryFn: accountApi.watchHistory.list,
-        enabled: Boolean(user && movie?.slug),
+        enabled: Boolean(user && movie?.slug && !isLockedByVip),
         staleTime: 1000 * 30,
     });
     const savedEntry = savedHistory.data?.find((entry) => entry.movieSlug === movie?.slug);
-    const resumeSeconds = savedEntry && currentEpisode && savedEntry.episodeSlug === currentEpisode.slug && !savedEntry.completed
-        ? savedEntry.progressSeconds || 0
-        : 0;
+    const resumeSeconds =
+        savedEntry &&
+            currentEpisode &&
+            savedEntry.episodeSlug === currentEpisode.slug &&
+            !savedEntry.completed
+            ? savedEntry.progressSeconds || 0
+            : 0;
 
-    const saveWatchHistory = useCallback(async (progressSeconds, duration = durationSeconds) => {
-        if (!user || !movie || !currentEpisode || progressSeconds < 1) return;
-        const seconds = Math.max(0, Math.floor(progressSeconds));
-        try {
-            await accountApi.watchHistory.save({
-                movieSlug: movie.slug,
-                movieTitle: movie.name || movie.origin_name || movie.slug,
-                posterUrl: movie.poster_url || movie.thumb_url || null,
-                episodeSlug: currentEpisode.slug || "full",
-                episodeName: currentEpisode.name || null,
-                progressSeconds: seconds,
-                durationSeconds: duration > 0 ? Math.floor(duration) : 0,
-            });
-        } catch {
-            // Playback should keep running if history recording is unavailable.
-        }
-    }, [user, movie, currentEpisode, durationSeconds]);
+    const saveWatchHistory = useCallback(
+        async (progressSeconds, duration = durationSeconds) => {
+            if (!user || !movie || !currentEpisode || isLockedByVip || progressSeconds < 1) return;
+            const seconds = Math.max(0, Math.floor(progressSeconds));
+            try {
+                await accountApi.watchHistory.save({
+                    movieSlug: movie.slug,
+                    movieTitle: movie.name || movie.origin_name || movie.slug,
+                    posterUrl: movie.poster_url || movie.thumb_url || null,
+                    episodeSlug: currentEpisode.slug || "full",
+                    episodeName: currentEpisode.name || null,
+                    progressSeconds: seconds,
+                    durationSeconds: duration > 0 ? Math.floor(duration) : 0,
+                });
+            } catch {
+                // Playback should keep running if history recording is unavailable.
+            }
+        },
+        [user, movie, currentEpisode, durationSeconds, isLockedByVip]
+    );
 
     const handleTimeUpdate = (detail) => {
         const seconds = Math.floor(detail?.currentTime || 0);
@@ -166,7 +192,7 @@ export function WatchPage() {
             <div className="relative w-screen h-screen bg-black overflow-hidden select-none">
                 {/* Thanh Header nổi đè lên mép trên Video */}
                 <div
-                    className={`absolute top-0 inset-x-0 z-30 flex items-center justify-between px-5 sm:px-8 pt-5 pb-12 bg-gradient-to-b from-black/85 via-black/40 to-transparent transition-opacity duration-300 pointer-events-none ${showOverlay ? "opacity-100" : "opacity-0"
+                    className={`absolute top-0 inset-x-0 z-30 flex items-center justify-between px-5 sm:px-8 pt-5 pb-12 bg-gradient-to-b from-black/85 via-black/40 to-transparent transition-opacity duration-300 pointer-events-none ${showOverlay || isLockedByVip ? "opacity-100" : "opacity-0"
                         }`}
                 >
                     {/* Góc trên trái: Nút quay lại + Tên phim */}
@@ -180,6 +206,11 @@ export function WatchPage() {
                         </button>
                         <div>
                             <div className="flex items-center gap-2">
+                                {isVipMovie && (
+                                    <span className="inline-flex items-center gap-1 rounded bg-amber-400 px-1.5 py-0.5 text-[11px] font-black text-zinc-950">
+                                        <Crown className="h-3 w-3 fill-current" /> VIP
+                                    </span>
+                                )}
                                 <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-white/15 text-zinc-200">
                                     {movie.quality || "HD"}
                                 </span>
@@ -197,23 +228,25 @@ export function WatchPage() {
 
                     {/* Góc trên phải: Nút Zoom phủ kín + Logo CINEON */}
                     <div className="flex items-center gap-5 pointer-events-auto">
-                        <button
-                            onClick={() => setIsCropFill(!isCropFill)}
-                            className="hidden sm:flex items-center gap-1.5 bg-black/50 hover:bg-black/80 border border-white/20 text-xs text-zinc-200 px-3 py-1.5 rounded-md backdrop-blur-sm transition cursor-pointer"
-                            title="Chuyển đổi tỷ lệ khung hình"
-                        >
-                            {isCropFill ? (
-                                <>
-                                    <Minimize2 className="w-3.5 h-3.5 text-emerald-400" />
-                                    <span>Tỷ lệ gốc</span>
-                                </>
-                            ) : (
-                                <>
-                                    <Maximize2 className="w-3.5 h-3.5 text-emerald-400" />
-                                    <span>Phủ kín màn hình</span>
-                                </>
-                            )}
-                        </button>
+                        {!isLockedByVip && (
+                            <button
+                                onClick={() => setIsCropFill(!isCropFill)}
+                                className="hidden sm:flex items-center gap-1.5 bg-black/50 hover:bg-black/80 border border-white/20 text-xs text-zinc-200 px-3 py-1.5 rounded-md backdrop-blur-sm transition cursor-pointer"
+                                title="Chuyển đổi tỷ lệ khung hình"
+                            >
+                                {isCropFill ? (
+                                    <>
+                                        <Minimize2 className="w-3.5 h-3.5 text-emerald-400" />
+                                        <span>Tỷ lệ gốc</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Maximize2 className="w-3.5 h-3.5 text-emerald-400" />
+                                        <span>Phủ kín màn hình</span>
+                                    </>
+                                )}
+                            </button>
+                        )}
 
                         <Link
                             to="/"
@@ -228,52 +261,101 @@ export function WatchPage() {
                 </div>
 
                 {/* Trình phát Video */}
-                {streamUrl ? (
+                {vipAccess.isLoading ? (
+                    <div className="grid h-full place-items-center text-sm text-zinc-400">
+                        Đang kiểm tra quyền truy cập...
+                    </div>
+                ) : isLockedByVip ? (
+                    <div className="relative flex h-full w-full items-center justify-center overflow-hidden px-4 text-center">
+                        {posterUrl && (
+                            <img
+                                src={posterUrl}
+                                alt={movie.name}
+                                className="absolute inset-0 h-full w-full object-cover opacity-25 blur-md"
+                            />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/75 to-zinc-950/80" />
+
+                        <div className="relative z-10 max-w-md rounded-3xl border border-amber-400/35 bg-zinc-950/90 p-7 shadow-2xl backdrop-blur-md">
+                            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-amber-400/20 text-amber-300 ring-1 ring-amber-400/40">
+                                <Lock className="h-7 w-7" />
+                            </div>
+                            <div className="mt-3 inline-flex items-center gap-1 rounded-full bg-amber-400 px-3 py-0.5 text-[11px] font-black uppercase text-zinc-950">
+                                <Crown className="h-3 w-3 fill-current" /> Nội dung dành riêng cho VIP
+                            </div>
+                            <h2 className="mt-3 text-xl font-extrabold text-white">
+                                Phim yêu cầu gói CINEON VIP
+                            </h2>
+                            <p className="mt-2 text-sm text-zinc-400">
+                                Kích hoạt gói <b className="text-amber-300">VIP 30 ngày (0đ)</b> ngay để mở khóa bộ phim này và toàn bộ kho phim độc quyền.
+                            </p>
+                            <button
+                                onClick={() => setVipModalOpen(true)}
+                                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-zinc-950 transition hover:bg-amber-300 cursor-pointer"
+                            >
+                                <Crown className="h-4 w-4 fill-current" />
+                                <span>Kích hoạt VIP 0đ ngay</span>
+                            </button>
+                        </div>
+                    </div>
+                ) : streamUrl ? (
                     user && savedHistory.isLoading ? (
-                        <div className="grid h-full place-items-center text-sm text-zinc-400">Đang tải vị trí xem...</div>
+                        <div className="grid h-full place-items-center text-sm text-zinc-400">
+                            Đang tải vị trí xem...
+                        </div>
                     ) : (
-                    <MediaPlayer
-                        key={`${currentEpisode?.slug || "full"}:${streamUrl}`}
-                        title={`${movie.name} - ${currentEpisode?.name || ""}`}
-                        src={streamUrl}
-                        currentTime={resumeSeconds}
-                        autoPlay
-                        playsInline
-                        onTimeUpdate={handleTimeUpdate}
-                        onDurationChange={(duration) => setDurationSeconds(Math.floor(duration || 0))}
-                        onPause={saveOnPause}
-                        onEnded={() => void saveWatchHistory(durationSeconds || currentTimeRef.current, durationSeconds)}
-                        className={`w-full h-full ${isCropFill ? "[&_video]:object-cover" : "[&_video]:object-contain"
-                            }`}
-                    >
-                        <MediaProvider>
-                            {posterUrl && (
-                                <Poster
-                                    className="vds-poster object-cover"
-                                    src={posterUrl}
-                                    alt={movie.name}
-                                />
-                            )}
-                        </MediaProvider>
-                        <DefaultVideoLayout icons={defaultLayoutIcons} />
-                    </MediaPlayer>
+                        <MediaPlayer
+                            key={`${currentEpisode?.slug || "full"}:${streamUrl}`}
+                            title={`${movie.name} - ${currentEpisode?.name || ""}`}
+                            src={streamUrl}
+                            currentTime={resumeSeconds}
+                            autoPlay
+                            playsInline
+                            onTimeUpdate={handleTimeUpdate}
+                            onDurationChange={(duration) => setDurationSeconds(Math.floor(duration || 0))}
+                            onPause={saveOnPause}
+                            onEnded={() =>
+                                void saveWatchHistory(durationSeconds || currentTimeRef.current, durationSeconds)
+                            }
+                            className={`w-full h-full ${isCropFill ? "[&_video]:object-cover" : "[&_video]:object-contain"
+                                }`}
+                        >
+                            <MediaProvider>
+                                {posterUrl && (
+                                    <Poster
+                                        className="vds-poster object-cover"
+                                        src={posterUrl}
+                                        alt={movie.name}
+                                    />
+                                )}
+                            </MediaProvider>
+                            <DefaultVideoLayout icons={defaultLayoutIcons} />
+                        </MediaPlayer>
                     )
                 ) : embedUrl ? (
                     user && savedHistory.isLoading ? (
-                        <div className="grid h-full place-items-center text-sm text-zinc-400">Đang tải lịch sử xem...</div>
-                    ) : <iframe
-                        src={embedUrl}
-                        title={movie.name}
-                        onLoad={() => {
-                            if (!user) return;
-                            const savedSeconds = savedEntry?.episodeSlug === currentEpisode?.slug
-                                ? savedEntry.progressSeconds
-                                : 0;
-                            void saveWatchHistory(Math.max(1, savedSeconds || 0), savedEntry?.durationSeconds || 0);
-                        }}
-                        allowFullScreen
-                        className="w-full h-full border-0"
-                    />
+                        <div className="grid h-full place-items-center text-sm text-zinc-400">
+                            Đang tải lịch sử xem...
+                        </div>
+                    ) : (
+                        <iframe
+                            src={embedUrl}
+                            title={movie.name}
+                            onLoad={() => {
+                                if (!user) return;
+                                const savedSeconds =
+                                    savedEntry?.episodeSlug === currentEpisode?.slug
+                                        ? savedEntry.progressSeconds
+                                        : 0;
+                                void saveWatchHistory(
+                                    Math.max(1, savedSeconds || 0),
+                                    savedEntry?.durationSeconds || 0
+                                );
+                            }}
+                            allowFullScreen
+                            className="w-full h-full border-0"
+                        />
+                    )
                 ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center text-zinc-400">
                         <AlertCircle className="w-10 h-10 mb-2 text-amber-400" />
@@ -353,9 +435,16 @@ export function WatchPage() {
 
                     <div className="flex-1 space-y-3">
                         <div>
-                            <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
-                                {movie.name}
-                            </h2>
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
+                                    {movie.name}
+                                </h2>
+                                {isVipMovie && (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-400 px-2 py-0.5 text-xs font-black text-zinc-950">
+                                        <Crown className="h-3.5 w-3.5 fill-current" /> PHIM VIP
+                                    </span>
+                                )}
+                            </div>
                             <p className="text-sm text-emerald-400 font-medium mt-0.5">
                                 {movie.origin_name}
                             </p>
@@ -421,7 +510,11 @@ export function WatchPage() {
                     </div>
                 </div>
             </div>
+
             <MovieBusinessPanel movie={movie} currentEpisode={currentEpisode} />
+
+            {/* Modal Kích hoạt VIP 0đ */}
+            <VipModal open={vipModalOpen} onClose={() => setVipModalOpen(false)} />
         </div>
     );
 }

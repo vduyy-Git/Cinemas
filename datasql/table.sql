@@ -31,6 +31,64 @@ create table profiles (
   updated_at timestamptz not null default now()
 );
 
+ALTER TABLE profiles
+  ADD COLUMN vip_expires_at timestamptz;
+
+CREATE INDEX idx_profiles_vip_expires ON profiles (vip_expires_at);
+
+CREATE TABLE vip_movies (
+  id bigserial PRIMARY KEY,
+  movie_slug text NOT NULL UNIQUE,
+  movie_title text NOT NULL,
+  poster_url text,
+  added_by uuid REFERENCES profiles(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_vip_movies_slug ON vip_movies (movie_slug);
+
+-- RLS
+ALTER TABLE vip_movies ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Public can view vip_movies"
+  ON vip_movies FOR SELECT
+  USING (true);
+
+CREATE POLICY "Admins can manage vip_movies"
+  ON vip_movies FOR ALL
+  USING (
+    EXISTS (
+      SELECT 1 FROM profiles
+      WHERE profiles.id = auth.uid()
+        AND profiles.role IN ('admin', 'moderator')
+    )
+  );
+
+  CREATE TABLE vip_subscriptions (
+  id bigserial PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  plan_name text NOT NULL DEFAULT 'VIP 30 Ngày (Miễn phí trải nghiệm)',
+  price numeric(12, 2) NOT NULL DEFAULT 0,
+  duration_days int NOT NULL DEFAULT 30,
+  status text NOT NULL DEFAULT 'completed', -- completed | cancelled
+  starts_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_vip_subscriptions_user ON vip_subscriptions (user_id, created_at DESC);
+
+-- RLS
+ALTER TABLE vip_subscriptions ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own subscriptions"
+  ON vip_subscriptions FOR SELECT
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can create own subscription"
+  ON vip_subscriptions FOR INSERT
+  WITH CHECK (auth.uid() = user_id);
+
 -- Tự tạo profile khi có người đăng ký
 create or replace function handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
