@@ -1,9 +1,11 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ChevronLeft, ChevronRight, Star, Play, ArrowRight, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Star, Play, ArrowRight, Loader2, Crown } from "lucide-react";
 import { useLatestMovies } from "../../hooks/useMovies";
+import { vipApi } from "../../api/vipApi";
 
-function MovieCard({ movie }) {
+function MovieCard({ movie, isVip = false }) {
     return (
         <Link
             to={`/movies/${movie.slug}`}
@@ -16,14 +18,23 @@ function MovieCard({ movie }) {
                 className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
             />
 
-            {/* Hiển thị năm & Season */}
-            <div className="absolute top-2 left-2 right-2 flex items-center gap-1.5">
-                <span className="inline-block bg-amber-900/90 text-amber-100 text-[11px] font-medium px-2 py-0.5 rounded shadow">
-                    {movie.year}
-                </span>
-                {movie.tmdb?.season && (
-                    <span className="inline-block bg-emerald-900/90 text-emerald-200 text-[11px] font-medium px-2 py-0.5 rounded shadow">
-                        Phần {movie.tmdb.season}
+            {/* Hiển thị năm, Season (góc trên trái) & nhãn VIP (góc trên phải) */}
+            <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1.5 z-10">
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-block bg-amber-900/90 text-amber-100 text-[11px] font-medium px-2 py-0.5 rounded shadow">
+                        {movie.year}
+                    </span>
+                    {movie.tmdb?.season && (
+                        <span className="inline-block bg-emerald-900/90 text-emerald-200 text-[11px] font-medium px-2 py-0.5 rounded shadow">
+                            Phần {movie.tmdb.season}
+                        </span>
+                    )}
+                </div>
+
+                {isVip && (
+                    <span className="inline-flex items-center gap-1 bg-red-600 text-white text-[11px] font-extrabold px-2 py-0.5 rounded shadow-md shrink-0">
+                        <Crown className="w-3 h-3 fill-current" />
+                        <span>VIP</span>
                     </span>
                 )}
             </div>
@@ -49,10 +60,21 @@ function MovieCard({ movie }) {
 }
 
 export function MovieSections() {
-
     const [currentPage, setCurrentPage] = useState(1);
     const sliderRef = useRef(null);
     const listSectionRef = useRef(null);
+
+    // Lấy danh sách phim VIP từ Backend để gắn nhãn VIP
+    const vipMoviesQuery = useQuery({
+        queryKey: ["public-vip-movies"],
+        queryFn: vipApi.listMovies,
+        staleTime: 60_000,
+    });
+
+    const vipSlugs = useMemo(() => {
+        const list = vipMoviesQuery.data?.data || vipMoviesQuery.data || [];
+        return new Set(list.map((item) => item.movieSlug));
+    }, [vipMoviesQuery.data]);
 
     // Luôn giữ trang 1 cho Slider Đề Xuất & Bảng Xếp Hạng cố định
     const { data: page1Data, isLoading: isLoadingPage1 } = useLatestMovies(1);
@@ -140,7 +162,11 @@ export function MovieSections() {
                         className="grid grid-flow-col auto-cols-[calc(50%-8px)] sm:auto-cols-[calc(33.333%-11px)] md:auto-cols-[calc(25%-12px)] lg:auto-cols-[calc(20%-13px)] gap-4 overflow-x-auto scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
                     >
                         {recommendedMovies.map((movie) => (
-                            <MovieCard key={movie._id} movie={movie} />
+                            <MovieCard
+                                key={movie._id}
+                                movie={movie}
+                                isVip={vipSlugs.has(movie.slug)}
+                            />
                         ))}
                     </div>
 
@@ -174,14 +200,17 @@ export function MovieSections() {
                             }`}
                     >
                         {displayedMovies.map((movie) => (
-                            <MovieCard key={movie._id} movie={movie} />
+                            <MovieCard
+                                key={movie._id}
+                                movie={movie}
+                                isVip={vipSlugs.has(movie.slug)}
+                            />
                         ))}
                     </div>
 
                     {/* KHU VỰC ĐIỀU HƯỚNG TRANG */}
                     <div className="mt-8 flex justify-center">
                         {currentPage === 1 ? (
-                            /* Ở Trang 1: Hiện nút "Xem thêm" để nhảy sang Trang 2 */
                             <button
                                 onClick={() => handlePageChange(2)}
                                 className="inline-flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 border border-white/15 hover:border-emerald-400 text-zinc-100 hover:text-emerald-400 font-semibold text-sm px-8 py-3 rounded-full shadow-lg transition cursor-pointer"
@@ -190,12 +219,10 @@ export function MovieSections() {
                                 <ArrowRight className="w-4 h-4 text-emerald-400" />
                             </button>
                         ) : (
-                            /* Từ Trang 2 trở đi: Hiện thanh phân trang số 1, 2, 3... */
                             <nav
                                 aria-label="Phân trang phim"
                                 className="flex flex-wrap items-center justify-center gap-1.5"
                             >
-                                {/* Nút Trang trước */}
                                 <button
                                     onClick={() => handlePageChange(currentPage - 1)}
                                     disabled={currentPage === 1}
@@ -205,7 +232,6 @@ export function MovieSections() {
                                     <ChevronLeft className="w-4 h-4" />
                                 </button>
 
-                                {/* Các nút số trang */}
                                 {getPageNumbers().map((page, idx) =>
                                     page === "..." ? (
                                         <span
@@ -219,8 +245,8 @@ export function MovieSections() {
                                             key={page}
                                             onClick={() => handlePageChange(page)}
                                             className={`min-w-[36px] h-9 px-2.5 rounded-md text-xs font-bold border transition cursor-pointer ${currentPage === page
-                                                ? "bg-emerald-500 text-black border-emerald-400 shadow-md shadow-emerald-500/20"
-                                                : "bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border-white/10"
+                                                    ? "bg-emerald-500 text-black border-emerald-400 shadow-md shadow-emerald-500/20"
+                                                    : "bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border-white/10"
                                                 }`}
                                         >
                                             {page}
@@ -228,7 +254,6 @@ export function MovieSections() {
                                     )
                                 )}
 
-                                {/* Nút Trang sau */}
                                 <button
                                     onClick={() => handlePageChange(currentPage + 1)}
                                     disabled={currentPage === totalPages}
@@ -251,20 +276,29 @@ export function MovieSections() {
                     <div className="space-y-3">
                         {rankingMovies.map((movie, idx) => {
                             const starCount = Math.round((movie.tmdb?.vote_average || 8) / 2);
+                            const isVip = vipSlugs.has(movie.slug);
                             return (
                                 <Link
                                     key={movie._id}
                                     to={`/movies/${movie.slug}`}
                                     className={`flex items-center gap-3.5 p-2 rounded-md transition ${idx % 2 === 1
-                                        ? "bg-zinc-900/90"
-                                        : "bg-transparent hover:bg-zinc-900/50"
+                                            ? "bg-zinc-900/90"
+                                            : "bg-transparent hover:bg-zinc-900/50"
                                         }`}
                                 >
-                                    <img
-                                        src={movie.poster_url}
-                                        alt={movie.name}
-                                        className="w-16 h-20 object-cover rounded shrink-0"
-                                    />
+                                    <div className="relative shrink-0">
+                                        <img
+                                            src={movie.poster_url}
+                                            alt={movie.name}
+                                            className="w-16 h-20 object-cover rounded"
+                                        />
+                                        {isVip && (
+                                            <span className="absolute top-1 right-1 inline-flex items-center gap-0.5 bg-red-600 text-white text-[9px] font-extrabold px-1 py-0.5 rounded shadow">
+                                                <Crown className="w-2.5 h-2.5 fill-current" />
+                                                VIP
+                                            </span>
+                                        )}
+                                    </div>
                                     <div className="min-w-0 flex-1">
                                         <h4 className="text-sm font-semibold text-zinc-100 truncate hover:text-amber-400 transition">
                                             {movie.name}
@@ -275,8 +309,8 @@ export function MovieSections() {
                                                 <Star
                                                     key={starIdx}
                                                     className={`w-3.5 h-3.5 ${starIdx < starCount
-                                                        ? "text-amber-400 fill-amber-400"
-                                                        : "text-zinc-600"
+                                                            ? "text-amber-400 fill-amber-400"
+                                                            : "text-zinc-600"
                                                         }`}
                                                 />
                                             ))}
