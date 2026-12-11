@@ -338,6 +338,7 @@ export function MovieBusinessPanel({ movie, currentEpisode }) {
         mutationFn: () => accountApi.ratings.save(movieSlug, score),
         onSuccess: (data) => {
             queryClient.setQueryData(["movie-rating", movieSlug], data);
+            queryClient.invalidateQueries({ queryKey: ["top-rated-movies"] });
             toast.success(`Đã gửi đánh giá ${score}/10 sao!`);
         },
         onError: (error) => toast.error(getApiErrorMessage(error)),

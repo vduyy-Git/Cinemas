@@ -14,6 +14,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 @Service
@@ -41,6 +42,14 @@ public class MovieService {
         };
         var pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
         return movies.findAll(specification, pageable).map(MovieResponse::from);
+    }
+
+    public List<MovieResponse> topRated(int size) {
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        return movies.findByRatingCountGreaterThanOrderByRatingAvgDescRatingCountDesc(
+                0,
+                PageRequest.of(0, safeSize)
+        ).map(MovieResponse::from).getContent();
     }
 
     public MovieResponse getBySlug(String slug) {

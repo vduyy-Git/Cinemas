@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ChevronLeft, ChevronRight, Star, Play, ArrowRight, Loader2, Crown } from "lucide-react";
 import { useLatestMovies } from "../../hooks/useMovies";
+import { movieApi } from "../../api/movieApi";
+import { publicApi } from "../../api/publicApi";
 import { vipApi } from "../../api/vipApi";
 
 function MovieCard({ movie, isVip = false }) {
@@ -80,12 +82,38 @@ export function MovieSections() {
     const { data: page1Data, isLoading: isLoadingPage1 } = useLatestMovies(1);
     // Dữ liệu theo trang đang chọn cho khu vực Phim Mới Cập Nhật
     const { data: currentData, isFetching } = useLatestMovies(currentPage);
+    const rankingQuery = useQuery({
+        queryKey: ["top-rated-movies"],
+        queryFn: async () => {
+            const ratedMovies = await publicApi.topRatedMovies(8);
+            const details = await Promise.allSettled(
+                ratedMovies.map((movie) => movieApi.getMovieDetail(movie.slug))
+            );
+
+            return ratedMovies.map((ratedMovie, index) => {
+                const detailResult = details[index];
+                const movie = detailResult.status === "fulfilled" ? detailResult.value.movie : null;
+
+                return {
+                    ...movie,
+                    _id: ratedMovie.id,
+                    slug: ratedMovie.slug,
+                    name: movie?.name || ratedMovie.title || ratedMovie.slug,
+                    origin_name: movie?.origin_name || ratedMovie.originalTitle || "",
+                    poster_url: movie?.poster_url || ratedMovie.posterUrl || "/placeholder-movie.svg",
+                    year: movie?.year || "",
+                    averageScore: Number(ratedMovie.ratingAvg) || 0,
+                    ratingCount: ratedMovie.ratingCount || 0,
+                    metadataLoadFailed: detailResult.status === "rejected",
+                };
+            });
+        },
+        staleTime: 60_000,
+    });
 
     const page1Movies = page1Data?.items || [];
     const recommendedMovies = page1Movies.slice(0, 12);
-    const rankingMovies = [...page1Movies]
-        .sort((a, b) => (b.tmdb?.vote_average || 0) - (a.tmdb?.vote_average || 0))
-        .slice(0, 8);
+    const rankingMovies = rankingQuery.data || [];
 
     // Trang 1 thì lấy 12 phim sau của page 1; từ trang 2 trở đi lấy trọn vẹn 24 phim của trang đó
     const displayedMovies =
@@ -274,8 +302,17 @@ export function MovieSections() {
                     </h2>
 
                     <div className="space-y-3">
-                        {rankingMovies.map((movie, idx) => {
-                            const starCount = Math.round((movie.tmdb?.vote_average || 8) / 2);
+                        {rankingQuery.isPending ? (
+                            <div className="flex items-center gap-2 text-sm text-zinc-400">
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                                <span>Đang tải bảng xếp hạng...</span>
+                            </div>
+                        ) : rankingQuery.isError ? (
+                            <p className="text-sm text-red-400">Không thể tải bảng xếp hạng.</p>
+                        ) : rankingMovies.length === 0 ? (
+                            <p className="text-sm text-zinc-400">Chưa có phim được đánh giá.</p>
+                        ) : rankingMovies.map((movie, idx) => {
+                            const starCount = Math.round(movie.averageScore / 2);
                             const isVip = vipSlugs.has(movie.slug);
                             return (
                                 <Link
@@ -303,7 +340,15 @@ export function MovieSections() {
                                         <h4 className="text-sm font-semibold text-zinc-100 truncate hover:text-amber-400 transition">
                                             {movie.name}
                                         </h4>
-                                        <p className="text-xs text-zinc-400 mt-1">{movie.year}</p>
+                                        <p className="text-xs text-zinc-400 mt-1">
+                                            {movie.year ? `${movie.year} · ` : ""}
+                                            {movie.averageScore.toFixed(1)}/10 · {movie.ratingCount} lượt
+                                        </p>
+                                        {movie.metadataLoadFailed && (
+                                            <p className="text-[10px] text-amber-500 mt-1">
+                                                Chưa tải được thông tin phim
+                                            </p>
+                                        )}
                                         <div className="flex items-center gap-0.5 mt-1.5">
                                             {Array.from({ length: 5 }).map((_, starIdx) => (
                                                 <Star

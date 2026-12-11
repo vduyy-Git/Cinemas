@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import java.util.List;
 
 @RestController
 @RequestMapping("/movies")
@@ -26,6 +27,11 @@ public class MovieController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.success(service.browse(q, featured, page, size));
+    }
+
+    @GetMapping("/ranking")
+    public ApiResponse<List<MovieResponse>> ranking(@RequestParam(defaultValue = "8") int size) {
+        return ApiResponse.success(service.topRated(size));
     }
 
     @GetMapping("/{slug}")

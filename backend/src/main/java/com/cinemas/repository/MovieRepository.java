@@ -27,6 +27,11 @@ public interface MovieRepository extends JpaRepository<Movie, Long>, JpaSpecific
 
     Page<Movie> findAllByOrderByRatingAvgDesc(Pageable pageable);
 
+    Page<Movie> findByRatingCountGreaterThanOrderByRatingAvgDescRatingCountDesc(
+            Integer ratingCount,
+            Pageable pageable
+    );
+
     boolean existsBySlug(String slug);
 }
 
