@@ -45,4 +45,11 @@ public class CommentController {
         service.delete(jwt.getSubject(), id);
         return ApiResponse.success("Comment deleted");
     }
+
+    @PostMapping("/comments/{id}/ban-user")
+    @PreAuthorize("hasAnyRole('admin','moderator')")
+    public ApiResponse<Void> banUser(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        service.banAuthor(jwt.getSubject(), id);
+        return ApiResponse.success("Commenting has been blocked");
+    }
 }

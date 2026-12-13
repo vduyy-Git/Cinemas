@@ -13,10 +13,34 @@ function getYouTubeId(url) {
     return match ? match[1] : null;
 }
 
+// Load YouTube IFrame API đúng một lần cho cả app
+function loadYouTubeApi() {
+    if (window.YT?.Player) return Promise.resolve(window.YT);
+    return new Promise((resolve) => {
+        const prev = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = () => {
+            prev?.();
+            resolve(window.YT);
+        };
+        if (!document.getElementById("yt-iframe-api")) {
+            const s = document.createElement("script");
+            s.id = "yt-iframe-api";
+            s.src = "https://www.youtube.com/iframe_api";
+            document.head.appendChild(s);
+        }
+    });
+}
+
+const VIDEO_START_SECOND = 10;
+
 export function HeroBanner({ movies = HERO_MOVIES }) {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isMuted, setIsMuted] = useState(true);
-    const iframeRef = useRef(null);
+    const [videoReady, setVideoReady] = useState(false);
+
+    const containerRef = useRef(null);
+    const playerRef = useRef(null);
+    const isMutedRef = useRef(true);
 
     const banners = useQuery({
         queryKey: ["public-banners"],
@@ -45,34 +69,79 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
         if (currentIndex >= displayMovies.length) setCurrentIndex(0);
     }, [currentIndex, displayMovies.length]);
 
-    // Gửi lệnh bật/tắt tiếng tới YouTube iframe qua postMessage mà không reload video
-    const syncMuteState = (muted) => {
-        const win = iframeRef.current?.contentWindow;
-        if (!win) return;
-        win.postMessage(
-            JSON.stringify({
-                event: "command",
-                func: muted ? "mute" : "unMute",
-                args: [],
-            }),
-            "*"
-        );
-        if (!muted) {
-            win.postMessage(
-                JSON.stringify({
-                    event: "command",
-                    func: "setVolume",
-                    args: [100],
-                }),
-                "*"
-            );
-        }
-    };
+    // Tạo YouTube player bằng IFrame API (không dùng playlist => không hiện nút prev/next)
+    useEffect(() => {
+        if (!ytId || !containerRef.current) return;
+
+        let cancelled = false;
+        const container = containerRef.current;
+        const mount = document.createElement("div");
+        container.appendChild(mount);
+        setVideoReady(false);
+
+        loadYouTubeApi().then((YT) => {
+            if (cancelled) return;
+            playerRef.current = new YT.Player(mount, {
+                videoId: ytId,
+                host: "https://www.youtube-nocookie.com",
+                playerVars: {
+                    autoplay: 1,
+                    mute: 1,
+                    controls: 0,
+                    rel: 0,
+                    modestbranding: 1,
+                    iv_load_policy: 3,
+                    disablekb: 1,
+                    fs: 0,
+                    playsinline: 1,
+                    start: VIDEO_START_SECOND,
+                },
+                events: {
+                    onReady: (e) => {
+                        if (isMutedRef.current) e.target.mute();
+                        else e.target.unMute();
+                        e.target.playVideo();
+                    },
+                    onStateChange: (e) => {
+                        const S = YT.PlayerState;
+                        if (e.data === S.PLAYING) {
+                            setVideoReady(true);
+                        } else if (e.data === S.ENDED) {
+                            // Tự loop thay cho param loop/playlist
+                            setVideoReady(false);
+                            e.target.seekTo(VIDEO_START_SECOND, true);
+                            e.target.playVideo();
+                        } else if (e.data === S.PAUSED || e.data === S.BUFFERING) {
+                            // Ẩn video để không lộ overlay của YouTube
+                            setVideoReady(false);
+                            if (e.data === S.PAUSED) e.target.playVideo();
+                        }
+                    },
+                },
+            });
+        });
+
+        return () => {
+            cancelled = true;
+            playerRef.current?.destroy?.();
+            playerRef.current = null;
+            container.innerHTML = "";
+        };
+    }, [ytId]);
 
     const handleToggleMute = () => {
         const nextMuted = !isMuted;
         setIsMuted(nextMuted);
-        syncMuteState(nextMuted);
+        isMutedRef.current = nextMuted;
+
+        const p = playerRef.current;
+        if (!p?.mute) return;
+        if (nextMuted) {
+            p.mute();
+        } else {
+            p.unMute();
+            p.setVolume(100);
+        }
     };
 
     const handlePrev = () => {
@@ -94,23 +163,22 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
                 className="absolute inset-0 w-full h-full object-cover object-center"
             />
 
-            {/* Video YouTube trailer tự động chạy */}
+            {/* Video YouTube trailer tự động chạy (chỉ hiện khi đang PLAYING) */}
             {ytId && (
                 <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                    <iframe
-                        ref={iframeRef}
-                        key={ytId}
-                        onLoad={() => syncMuteState(isMuted)}
-                        src={`https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&enablejsapi=1&loop=1&playlist=${ytId}&controls=0&showinfo=0&rel=0&modestbranding=1&iv_load_policy=3&start=10`}
-                        title={currentMovie.title}
-                        allow="autoplay; encrypted-media"
-                        className="absolute top-1/2 left-1/2 h-[140%] w-[140%] -translate-x-1/2 -translate-y-1/2 object-cover"
+                    <div
+                        ref={containerRef}
+                        className={`absolute top-1/2 left-1/2 h-[140%] w-[140%] -translate-x-1/2 -translate-y-1/2 transition-opacity duration-700 [&_iframe]:h-full [&_iframe]:w-full ${videoReady ? "opacity-100" : "opacity-0"
+                            }`}
                     />
                 </div>
             )}
 
+            {/* Lớp chặn tương tác, nằm trên video nhưng dưới nội dung */}
+            <div className="absolute inset-0 z-10" />
+
             {/* Lớp phủ Gradient */}
-            <div className="absolute inset-0 bg-gradient-to-r from-zinc-950/120 via-zinc-950/25 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-r from-zinc-950/90 via-zinc-950/25 to-transparent" />
             <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-transparent to-black/20" />
 
             {/* Nội dung thông tin phim góc trái dưới */}
@@ -182,8 +250,8 @@ export function HeroBanner({ movies = HERO_MOVIES }) {
                                 onClick={() => setCurrentIndex(idx)}
                                 aria-label={`Slide ${idx + 1}`}
                                 className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${idx === currentIndex
-                                        ? "w-8 bg-white"
-                                        : "w-2.5 bg-zinc-500/70 hover:bg-zinc-400"
+                                    ? "w-8 bg-white"
+                                    : "w-2.5 bg-zinc-500/70 hover:bg-zinc-400"
                                     }`}
                             />
                         ))}

@@ -12,6 +12,7 @@ import {
     ThumbsUp,
     Heart,
     Crown,
+    Ellipsis,
 } from "lucide-react";
 import { toast } from "sonner";
 import { accountApi, getApiErrorMessage } from "../../api/accountApi";
@@ -30,6 +31,14 @@ const RATING_LABELS = {
     9: "9/10 · Xuất sắc",
     10: "10/10 · Siêu phẩm",
 };
+
+const COMMENT_REPORT_REASONS = [
+    "Spam / Quảng cáo",
+    "Ngôn từ tục tĩu / Xúc phạm",
+    "Tiết lộ nội dung phim",
+    "Thông tin sai lệch / Gây hiểu nhầm",
+    "Khác",
+];
 
 function formatRelativeTime(dateString) {
     if (!dateString) return "";
@@ -51,6 +60,9 @@ function CommentItem({ comment, movieSlug, episodeSlug, level = 0, currentUserId
     const queryClient = useQueryClient();
     const [replyOpen, setReplyOpen] = useState(false);
     const [replyText, setReplyText] = useState("");
+    const [reportOpen, setReportOpen] = useState(false);
+    const [reportReason, setReportReason] = useState("");
+    const [staffMenuOpen, setStaffMenuOpen] = useState(false);
     const repliesKey = ["comment-replies", comment.id];
 
     // Nhận diện bình luận từ Admin (từ API trả về hoặc chính user admin đang đăng nhập)
@@ -116,7 +128,35 @@ function CommentItem({ comment, movieSlug, episodeSlug, level = 0, currentUserId
         onError: (error) => toast.error(getApiErrorMessage(error)),
     });
 
+    const banCommentAuthor = useMutation({
+        mutationFn: () => adminApi.comments.banUser(comment.id),
+        onSuccess: () => {
+            setStaffMenuOpen(false);
+            queryClient.invalidateQueries({ queryKey: ["movie-comments", movieSlug, episodeSlug] });
+            queryClient.invalidateQueries({ queryKey: repliesKey });
+            toast.success("Đã chặn người này bình luận.");
+        },
+        onError: (error) => toast.error(getApiErrorMessage(error)),
+    });
+
+    const createCommentReport = useMutation({
+        mutationFn: () =>
+            accountApi.reports.create({
+                movieSlug,
+                episodeSlug,
+                commentId: comment.id,
+                reason: reportReason,
+            }),
+        onSuccess: () => {
+            setReportReason("");
+            setReportOpen(false);
+            toast.success("Đã gửi báo cáo bình luận.");
+        },
+        onError: (error) => toast.error(getApiErrorMessage(error)),
+    });
+
     const canReply = level < 2;
+    const isStaff = currentUserRole === "admin" || currentUserRole === "moderator";
     const author = comment.displayName || comment.username || "Thành viên";
     const replyCount = replies.data?.totalElements ?? comment.replyCount ?? 0;
 
@@ -232,7 +272,76 @@ function CommentItem({ comment, movieSlug, episodeSlug, level = 0, currentUserId
                                     <span>Xóa</span>
                                 </button>
                             )}
+
+                            {isStaff && (
+                                <div className="relative">
+                                    <button
+                                        onClick={() => setStaffMenuOpen((v) => !v)}
+                                        className="inline-flex items-center rounded-full p-1 text-zinc-500 transition hover:bg-white/10 hover:text-zinc-200 cursor-pointer"
+                                        aria-label="Tùy chọn kiểm duyệt"
+                                    >
+                                        <Ellipsis className="h-4 w-4" />
+                                    </button>
+                                    {staffMenuOpen && (
+                                        <div className="absolute left-0 top-7 z-20 min-w-40 rounded-xl border border-white/10 bg-zinc-900 p-1.5 shadow-xl">
+                                            <button
+                                                disabled={banCommentAuthor.isPending}
+                                                onClick={() => banCommentAuthor.mutate()}
+                                                className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-amber-300 transition hover:bg-amber-400/10 disabled:opacity-50 cursor-pointer"
+                                            >
+                                                Chặn người dùng
+                                            </button>
+                                            <button
+                                                disabled={removeComment.isPending}
+                                                onClick={() => removeComment.mutate()}
+                                                className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-red-300 transition hover:bg-red-400/10 disabled:opacity-50 cursor-pointer"
+                                            >
+                                                Xóa bình luận
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {user && user.id !== comment.userId && !isStaff && (
+                                <button
+                                    onClick={() => setReportOpen((v) => !v)}
+                                    className="inline-flex items-center gap-1 text-xs text-zinc-500 transition hover:text-amber-300 cursor-pointer"
+                                >
+                                    <Flag className="h-3.5 w-3.5" />
+                                    <span>{reportOpen ? "Đóng" : "Báo cáo"}</span>
+                                </button>
+                            )}
                         </div>
+
+                        {reportOpen && (
+                            <form
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    if (reportReason) createCommentReport.mutate();
+                                }}
+                                className="mt-3 flex flex-col gap-2 rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 sm:flex-row"
+                            >
+                                <select
+                                    value={reportReason}
+                                    onChange={(event) => setReportReason(event.target.value)}
+                                    className="min-w-0 flex-1 rounded-lg border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-amber-300"
+                                >
+                                    <option value="">Chọn lý do báo cáo</option>
+                                    {COMMENT_REPORT_REASONS.map((reason) => (
+                                        <option key={reason} value={reason}>
+                                            {reason}
+                                        </option>
+                                    ))}
+                                </select>
+                                <button
+                                    disabled={!reportReason || createCommentReport.isPending}
+                                    className="rounded-lg bg-amber-300 px-4 py-2 text-xs font-bold text-zinc-950 transition hover:bg-amber-200 disabled:opacity-50 cursor-pointer"
+                                >
+                                    Gửi báo cáo
+                                </button>
+                            </form>
+                        )}
                     </div>
                 </div>
             </article>

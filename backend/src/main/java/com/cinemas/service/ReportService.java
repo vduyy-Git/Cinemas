@@ -4,17 +4,23 @@ import com.cinemas.dtorequest.ReportRequest;
 import com.cinemas.dtoresponse.ReportResponse;
 import com.cinemas.enums.ReportStatus;
 import com.cinemas.exception.BadRequestException;
+import com.cinemas.exception.ConflictException;
 import com.cinemas.exception.NotFoundException;
 import com.cinemas.model.Report;
 import com.cinemas.repository.CommentRepository;
 import com.cinemas.repository.ProfileRepository;
 import com.cinemas.repository.ReportRepository;
+import com.cinemas.repository.UserCommentBanRepository;
+import com.cinemas.model.UserCommentBan;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 @Service
@@ -23,11 +29,14 @@ public class ReportService {
     private final ReportRepository reports;
     private final ProfileRepository profiles;
     private final CommentRepository comments;
+    private final UserCommentBanRepository commentBans;
 
-    public ReportService(ReportRepository reports, ProfileRepository profiles, CommentRepository comments) {
+    public ReportService(ReportRepository reports, ProfileRepository profiles, CommentRepository comments,
+            UserCommentBanRepository commentBans) {
         this.reports = reports;
         this.profiles = profiles;
         this.comments = comments;
+        this.commentBans = commentBans;
     }
 
     @Transactional
@@ -74,6 +83,34 @@ public class ReportService {
         Report report = reports.findById(id).orElseThrow(() -> new NotFoundException("Report not found"));
         report.setStatus(status);
         return ReportResponse.from(reports.save(report));
+    }
+
+    @Transactional
+    public void banComment(Long reportId, String bannedById) {
+        Report report = reports.findById(reportId)
+                .orElseThrow(() -> new NotFoundException("Report not found"));
+        if (report.getComment() == null) {
+            throw new BadRequestException("This report does not reference a comment");
+        }
+
+        var user = report.getComment().getUser();
+        var bannedBy = profiles.findById(UUID.fromString(bannedById))
+                .orElseThrow(() -> new NotFoundException("Profile not found"));
+        commentBans.findActiveBan(user.getId(), OffsetDateTime.now(ZoneOffset.UTC))
+                .ifPresent(ban -> {
+                    throw new ConflictException("This user is already banned from commenting");
+                });
+
+        var ban = new UserCommentBan();
+        ban.setUser(user);
+        ban.setBannedBy(bannedBy);
+        ban.setReport(report);
+        ban.setReason(report.getReason());
+        ban.setActive(true);
+        commentBans.save(ban);
+
+        report.setStatus(ReportStatus.resolved);
+        reports.save(report);
     }
 
     private String trimToNull(String value) {

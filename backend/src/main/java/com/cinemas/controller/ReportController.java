@@ -43,4 +43,11 @@ public class ReportController {
             @Valid @RequestBody ReportStatusRequest request) {
         return ApiResponse.success(service.updateStatus(id, request.status()));
     }
+
+    @PostMapping("/{id}/ban-comment")
+    @PreAuthorize("hasAnyRole('admin','moderator')")
+    public ApiResponse<Void> banComment(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        service.banComment(id, jwt.getSubject());
+        return ApiResponse.success("Commenting has been blocked");
+    }
 }

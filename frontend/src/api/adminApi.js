@@ -6,6 +6,14 @@ export const adminApi = {
             (await backendApi.get("/reports/admin", { params: { status, page, size } })).data,
         updateStatus: async (id, status) =>
             (await backendApi.patch(`/reports/${id}/status`, { status })).data,
+        banComment: async (id) =>
+            (await backendApi.post(`/reports/${id}/ban-comment`)).data,
+    },
+    comments: {
+        remove: async (commentId) =>
+            (await backendApi.delete(`/comments/${commentId}`)).data,
+        banUser: async (commentId) =>
+            (await backendApi.post(`/comments/${commentId}/ban-user`)).data,
     },
     banners: {
         list: async () => (await backendApi.get("/banners/admin")).data,

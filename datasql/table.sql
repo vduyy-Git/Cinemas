@@ -490,9 +490,56 @@ create policy "staff delete reports" on reports for delete
 
 
 -- =====================================================
--- TẠO ADMIN ĐẦU TIÊN
--- Đăng ký 1 tài khoản trên web trước, rồi chạy (đổi email):
---
--- update profiles set role = 'admin'
--- where id = (select id from auth.users where email = 'email-cua-ban@gmail.com');
+-- 1. TẠO BẢNG LƯU TRẠNG THÁI & LỊCH SỬ CẤM BÌNH LUẬN
 -- =====================================================
+CREATE TABLE IF NOT EXISTS user_comment_bans (
+  id bigserial PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  banned_by uuid REFERENCES profiles(id) ON DELETE SET NULL,
+  report_id bigint REFERENCES reports(id) ON DELETE SET NULL,
+  reason text NOT NULL,
+  expires_at timestamptz, -- NULL = cấm vĩnh viễn; có ngày = cấm tạm thời tới thời điểm đó
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Index tối ưu khi kiểm tra user có đang bị cấm bình luận không
+CREATE INDEX IF NOT EXISTS idx_user_comment_bans_active
+  ON user_comment_bans (user_id, is_active, expires_at);
+
+-- Bật RLS
+ALTER TABLE user_comment_bans ENABLE ROW LEVEL SECURITY;
+
+-- User tự xem được lý do mình bị cấm
+DROP POLICY IF EXISTS "Users can view own comment bans" ON user_comment_bans;
+CREATE POLICY "Users can view own comment bans"
+  ON user_comment_bans FOR SELECT
+  USING (auth.uid() = user_id);
+
+-- Admin / Moderator quản lý toàn bộ lệnh cấm bình luận
+DROP POLICY IF EXISTS "Staff can manage comment bans" ON user_comment_bans;
+CREATE POLICY "Staff can manage comment bans"
+  ON user_comment_bans FOR ALL
+  USING (
+    EXISTS (
+      SELECT 1 FROM profiles
+      WHERE profiles.id = auth.uid()
+        AND profiles.role IN ('admin', 'moderator')
+    )
+  );
+
+
+-- =====================================================
+-- 2. BỔ SUNG CỘT COMMENT_ID & INDEX CHO BẢNG REPORTS
+-- =====================================================
+ALTER TABLE reports
+  ADD COLUMN IF NOT EXISTS comment_id bigint REFERENCES comments(id) ON DELETE SET NULL;
+
+-- Chống 1 user spam báo cáo nhiều lần cho cùng 1 bình luận
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reports_user_comment
+  ON reports (user_id, comment_id)
+  WHERE comment_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_reports_comment_id
+  ON reports (comment_id)
+  WHERE comment_id IS NOT NULL;

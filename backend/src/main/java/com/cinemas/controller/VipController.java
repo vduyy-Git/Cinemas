@@ -51,7 +51,7 @@ public class VipController {
     // Admin: Thêm phim VIP
     @PostMapping("/admin/vip/movies")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('admin','moderator')")
+    @PreAuthorize("hasRole('admin')")
     public ApiResponse<VipMovieResponse> addVipMovie(
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody VipMovieRequest request) {
@@ -60,7 +60,7 @@ public class VipController {
 
     // Admin: Gỡ phim khỏi danh sách VIP
     @DeleteMapping("/admin/vip/movies/{id}")
-    @PreAuthorize("hasAnyRole('admin','moderator')")
+    @PreAuthorize("hasRole('admin')")
     public ApiResponse<Void> removeVipMovie(@PathVariable Long id) {
         vipService.removeVipMovie(id);
         return ApiResponse.success("Đã gỡ phim khỏi danh sách VIP");

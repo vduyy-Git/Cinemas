@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import {  AlertTriangle,  Bell, CheckCircle2, Clapperboard, Eye,  Image as ImageIcon,  Layers, Loader2, Pencil, Plus, Send, ShieldCheck, Sparkles, Trash2, Video,Crown,
+import {
+    AlertTriangle, Bell, CheckCircle2, Clapperboard, Eye, Image as ImageIcon, Layers, Loader2, Pencil, Plus, Send, ShieldCheck, Sparkles, Trash2, Video, Crown,
 } from "lucide-react";
 import { adminApi, getAdminErrorMessage } from "../api/adminApi";
 import { vipApi } from "../api/vipApi";
@@ -145,6 +146,27 @@ export function AdminPage() {
         onError: (error) => toast.error(getAdminErrorMessage(error)),
     });
 
+    const deleteComment = useMutation({
+        mutationFn: adminApi.comments.remove,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["admin-reports"] });
+            queryClient.invalidateQueries({ queryKey: ["movie-comments"] });
+            queryClient.invalidateQueries({ queryKey: ["comment-replies"] });
+            toast.success("Đã xóa bình luận.");
+        },
+        onError: (error) => toast.error(getAdminErrorMessage(error)),
+    });
+
+    const banComment = useMutation({
+        mutationFn: adminApi.reports.banComment,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["admin-reports"] });
+            queryClient.invalidateQueries({ queryKey: ["movie-comments"] });
+            toast.success("Đã chặn người này bình luận.");
+        },
+        onError: (error) => toast.error(getAdminErrorMessage(error)),
+    });
+
     const saveBanner = useMutation({
         mutationFn: () =>
             editingBannerId
@@ -200,9 +222,15 @@ export function AdminPage() {
     }
 
     const allReports = reports.data?.content || [];
-    const pendingReportsCount = allReports.filter((r) => r.status === "pending").length;
+    const movieReports = allReports.filter((report) => !report.commentId);
+    const commentReports = allReports.filter((report) => report.commentId);
+    const pendingMovieReportsCount = movieReports.filter((r) => r.status === "pending").length;
+    const pendingCommentReportsCount = commentReports.filter((r) => r.status === "pending").length;
+    const activeReports = tab === "comment-reports" ? commentReports : movieReports;
     const filteredReports =
-        reportFilter === "all" ? allReports : allReports.filter((r) => r.status === reportFilter);
+        reportFilter === "all"
+            ? activeReports
+            : activeReports.filter((r) => r.status === reportFilter);
 
     const sortedBanners = [...(banners.data || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const activeBannersCount = sortedBanners.filter((b) => b.active).length;
@@ -211,11 +239,20 @@ export function AdminPage() {
         "w-full rounded-xl border border-white/10 bg-zinc-950/90 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400/30";
 
     const tabs = [
-        { id: "reports", label: "Báo lỗi phim", icon: AlertTriangle, count: pendingReportsCount },
+        { id: "reports", label: "Báo lỗi phim", icon: AlertTriangle, count: pendingMovieReportsCount },
+        {
+            id: "comment-reports",
+            label: "Báo cáo bình luận",
+            icon: AlertTriangle,
+            count: pendingCommentReportsCount,
+        },
         ...(isAdmin
             ? [{ id: "banners", label: "Banner trang chủ", icon: Clapperboard, count: sortedBanners.length }]
             : []),
-        { id: "vip", label: "Phim VIP", icon: Crown, count: vipMovieList.length },
+        ...(isAdmin
+            ? [{ id: "vip", label: "Phim VIP", icon: Crown, count: vipMovieList.length }]
+            : []),
+
         { id: "notifications", label: "Gửi thông báo", icon: Bell },
     ];
     return (
@@ -244,7 +281,9 @@ export function AdminPage() {
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                             <div className="rounded-2xl border border-white/10 bg-zinc-950/70 px-4 py-3">
                                 <p className="text-xs text-zinc-400">Lỗi chờ xử lý</p>
-                                <p className="mt-1 text-2xl font-extrabold text-amber-300">{pendingReportsCount}</p>
+                                <p className="mt-1 text-2xl font-extrabold text-amber-300">
+                                    {pendingMovieReportsCount}
+                                </p>
                             </div>
                             {isAdmin && (
                                 <div className="rounded-2xl border border-white/10 bg-zinc-950/70 px-4 py-3">
@@ -296,13 +335,19 @@ export function AdminPage() {
                 </div>
 
                 {/* TAB 1: BÁO LỖI PHIM */}
-                {tab === "reports" && (
+                {(tab === "reports" || tab === "comment-reports") && (
                     <section className="mt-6 rounded-3xl border border-white/10 bg-zinc-900/50 p-6">
                         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
                             <div>
-                                <h2 className="text-lg font-bold">Danh sách báo lỗi từ người xem</h2>
+                                <h2 className="text-lg font-bold">
+                                    {tab === "comment-reports"
+                                        ? "Danh sách báo cáo bình luận"
+                                        : "Danh sách báo lỗi phim"}
+                                </h2>
                                 <p className="text-xs text-zinc-400">
-                                    Kiểm tra tập phim hỏng và cập nhật trạng thái xử lý
+                                    {tab === "comment-reports"
+                                        ? "Kiểm tra bình luận bị báo cáo và xử lý người bình luận"
+                                        : "Kiểm tra tập phim hỏng và cập nhật trạng thái xử lý"}
                                 </p>
                             </div>
 
@@ -362,6 +407,16 @@ export function AdminPage() {
                                                     </span>
                                                 </div>
                                                 <p className="whitespace-pre-wrap text-sm text-zinc-300">{report.reason}</p>
+                                                {report.commentId && (
+                                                    <div className="rounded-xl border border-rose-400/20 bg-rose-400/5 p-3">
+                                                        <p className="text-xs font-bold text-rose-300">
+                                                            Bình luận của {report.commentAuthorName || "Thành viên"}
+                                                        </p>
+                                                        <p className="mt-1 whitespace-pre-wrap text-sm text-zinc-200">
+                                                            {report.commentContent}
+                                                        </p>
+                                                    </div>
+                                                )}
                                                 <p className="text-xs text-zinc-500">
                                                     ID: #{report.id} ·{" "}
                                                     {report.createdAt
@@ -370,20 +425,40 @@ export function AdminPage() {
                                                 </p>
                                             </div>
 
-                                            <select
-                                                value={report.status}
-                                                disabled={updateReport.isPending}
-                                                onChange={(e) =>
-                                                    updateReport.mutate({ id: report.id, status: e.target.value })
-                                                }
-                                                className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-emerald-400 sm:w-44 cursor-pointer"
-                                            >
-                                                {REPORT_STATUSES.map((s) => (
-                                                    <option key={s.value} value={s.value}>
-                                                        {s.label}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                            <div className="flex w-full flex-col gap-2 sm:w-44">
+                                                {report.commentId && (
+                                                    <>
+                                                        <button
+                                                            disabled={deleteComment.isPending}
+                                                            onClick={() => deleteComment.mutate(report.commentId)}
+                                                            className="rounded-xl border border-red-400/30 bg-red-400/10 px-3 py-2 text-xs font-bold text-red-300 transition hover:bg-red-400/20 disabled:opacity-50 cursor-pointer"
+                                                        >
+                                                            Xóa bình luận
+                                                        </button>
+                                                        <button
+                                                            disabled={banComment.isPending}
+                                                            onClick={() => banComment.mutate(report.id)}
+                                                            className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-bold text-amber-300 transition hover:bg-amber-400/20 disabled:opacity-50 cursor-pointer"
+                                                        >
+                                                            Chặn bình luận
+                                                        </button>
+                                                    </>
+                                                )}
+                                                <select
+                                                    value={report.status}
+                                                    disabled={updateReport.isPending}
+                                                    onChange={(e) =>
+                                                        updateReport.mutate({ id: report.id, status: e.target.value })
+                                                    }
+                                                    className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-emerald-400 cursor-pointer"
+                                                >
+                                                    {REPORT_STATUSES.map((s) => (
+                                                        <option key={s.value} value={s.value}>
+                                                            {s.label}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
                                         </article>
                                     );
                                 })}
@@ -780,7 +855,7 @@ export function AdminPage() {
                 )}
 
                 {/* TAB: QUẢN LÝ PHIM VIP */}
-                {tab === "vip" && (
+                {tab === "vip" && isAdmin && (
                     <section className="mt-6 space-y-6 rounded-3xl border border-white/10 bg-zinc-900/50 p-6">
                         <div className="border-b border-white/10 pb-4">
                             <h2 className="flex items-center gap-2 text-lg font-bold text-amber-300">
