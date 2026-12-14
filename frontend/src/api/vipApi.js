@@ -1,5 +1,5 @@
 
-import { backendApi } from "./backendApi";
+import { backendApi } from "../lib/axios";
 
 export const vipApi = {
     // Lấy danh sách phim VIP (public)

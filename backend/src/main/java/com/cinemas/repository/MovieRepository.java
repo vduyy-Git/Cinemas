@@ -9,30 +9,26 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import java.util.Optional;
 
 public interface MovieRepository extends JpaRepository<Movie, Long>, JpaSpecificationExecutor<Movie> {
-    Optional<Movie> findBySlug(String slug);
+        Optional<Movie> findBySlug(String slug);
 
-    Page<Movie> findByFeaturedTrueOrderByCreatedAtDesc(Pageable pageable);
+        Page<Movie> findByFeaturedTrueOrderByCreatedAtDesc(Pageable pageable);
 
-    Page<Movie> findByTitleContainingIgnoreCase(String title, Pageable pageable);
+        Page<Movie> findByTitleContainingIgnoreCase(String title, Pageable pageable);
 
-    Page<Movie> findByOriginalTitleContainingIgnoreCase(String originalTitle, Pageable pageable);
+        Page<Movie> findByOriginalTitleContainingIgnoreCase(String originalTitle, Pageable pageable);
 
-    Page<Movie> findByTitleContainingIgnoreCaseOrOriginalTitleContainingIgnoreCase(
-            String title,
-            String originalTitle,
-            Pageable pageable
-    );
+        Page<Movie> findByTitleContainingIgnoreCaseOrOriginalTitleContainingIgnoreCase(
+                        String title,
+                        String originalTitle,
+                        Pageable pageable);
 
-    Page<Movie> findAllByOrderByViewCountDesc(Pageable pageable);
+        Page<Movie> findAllByOrderByViewCountDesc(Pageable pageable);
 
-    Page<Movie> findAllByOrderByRatingAvgDesc(Pageable pageable);
+        Page<Movie> findAllByOrderByRatingAvgDesc(Pageable pageable);
 
-    Page<Movie> findByRatingCountGreaterThanOrderByRatingAvgDescRatingCountDesc(
-            Integer ratingCount,
-            Pageable pageable
-    );
+        Page<Movie> findByRatingCountGreaterThanOrderByRatingAvgDescRatingCountDesc(
+                        Integer ratingCount,
+                        Pageable pageable);
 
-    boolean existsBySlug(String slug);
+        boolean existsBySlug(String slug);
 }
-
-

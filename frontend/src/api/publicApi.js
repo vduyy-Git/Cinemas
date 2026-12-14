@@ -1,4 +1,4 @@
-import { backendApi } from "./backendApi";
+import { backendApi } from "../lib/axios";
 
 export const publicApi = {
     activeBanners: async () => (await backendApi.get("/banners")).data,

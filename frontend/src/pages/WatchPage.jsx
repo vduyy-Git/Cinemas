@@ -33,7 +33,7 @@ export function WatchPage() {
     const { data, isLoading, isError } = useMovieDetail(slug);
 
     const [selectedServerIdx, setSelectedServerIdx] = useState(0);
-    const [isCropFill, setIsCropFill] = useState(true); // Phủ kín 100% khung hình, bỏ 2 dải đen trên dưới
+    const [isCropFill, setIsCropFill] = useState(true);
     const [showOverlay, setShowOverlay] = useState(true);
     const [durationSeconds, setDurationSeconds] = useState(0);
     const [vipModalOpen, setVipModalOpen] = useState(false);
@@ -76,7 +76,9 @@ export function WatchPage() {
         enabled: Boolean(user && movie?.slug && !isLockedByVip),
         staleTime: 1000 * 30,
     });
+
     const savedEntry = savedHistory.data?.find((entry) => entry.movieSlug === movie?.slug);
+
     const resumeSeconds =
         savedEntry &&
             currentEpisode &&
@@ -390,8 +392,8 @@ export function WatchPage() {
                                     key={srv.server_name}
                                     onClick={() => setSelectedServerIdx(idx)}
                                     className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${selectedServerIdx === idx
-                                            ? "bg-emerald-500 text-black"
-                                            : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                                        ? "bg-emerald-500 text-black"
+                                        : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
                                         }`}
                                 >
                                     {srv.server_name}
@@ -412,8 +414,8 @@ export function WatchPage() {
                                         key={ep.slug}
                                         onClick={() => handleSelectEpisode(ep.slug)}
                                         className={`py-2 px-2 rounded-md text-xs font-semibold truncate transition cursor-pointer border ${isCurrent
-                                                ? "bg-emerald-500 text-black border-emerald-400 shadow-md shadow-emerald-500/20"
-                                                : "bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 border-white/5"
+                                            ? "bg-emerald-500 text-black border-emerald-400 shadow-md shadow-emerald-500/20"
+                                            : "bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 border-white/5"
                                             }`}
                                         title={ep.name}
                                     >

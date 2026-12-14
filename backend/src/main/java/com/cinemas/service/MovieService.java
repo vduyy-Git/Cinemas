@@ -31,7 +31,8 @@ public class MovieService {
         int safeSize = Math.min(Math.max(size, 1), 100);
         Specification<Movie> specification = (root, criteria, builder) -> {
             var predicates = new ArrayList<Predicate>();
-            if (featured != null) predicates.add(builder.equal(root.get("featured"), featured));
+            if (featured != null)
+                predicates.add(builder.equal(root.get("featured"), featured));
             if (query != null && !query.isBlank()) {
                 String pattern = "%" + query.trim().toLowerCase(Locale.ROOT) + "%";
                 predicates.add(builder.or(
@@ -48,8 +49,7 @@ public class MovieService {
         int safeSize = Math.min(Math.max(size, 1), 50);
         return movies.findByRatingCountGreaterThanOrderByRatingAvgDescRatingCountDesc(
                 0,
-                PageRequest.of(0, safeSize)
-        ).map(MovieResponse::from).getContent();
+                PageRequest.of(0, safeSize)).map(MovieResponse::from).getContent();
     }
 
     public MovieResponse getBySlug(String slug) {
@@ -70,13 +70,16 @@ public class MovieService {
         Movie movie = movies.findById(id).orElseThrow(() -> new NotFoundException("Movie not found"));
         movies.findBySlug(request.slug().trim())
                 .filter(existing -> !existing.getId().equals(id))
-                .ifPresent(existing -> { throw new ConflictException("Movie slug already exists"); });
+                .ifPresent(existing -> {
+                    throw new ConflictException("Movie slug already exists");
+                });
         return MovieResponse.from(movies.save(apply(movie, request)));
     }
 
     @Transactional
     public void delete(Long id) {
-        if (!movies.existsById(id)) throw new NotFoundException("Movie not found");
+        if (!movies.existsById(id))
+            throw new NotFoundException("Movie not found");
         movies.deleteById(id);
     }
 
@@ -88,12 +91,14 @@ public class MovieService {
         movie.setBackdropUrl(trimToNull(request.backdropUrl()));
         movie.setTrailerUrl(trimToNull(request.trailerUrl()));
         movie.setCustomM3u8Url(trimToNull(request.customM3u8Url()));
-        if (request.featured() != null) movie.setFeatured(request.featured());
+        if (request.featured() != null)
+            movie.setFeatured(request.featured());
         return movie;
     }
 
     private String trimToNull(String value) {
-        if (value == null) return null;
+        if (value == null)
+            return null;
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }

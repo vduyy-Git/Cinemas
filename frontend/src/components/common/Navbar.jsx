@@ -68,8 +68,8 @@ export function Navbar() {
         <>
             <header
                 className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 px-6 lg:px-12 py-3.5 ${isScrolled
-                        ? "bg-zinc-950/90 backdrop-blur-md border-b border-white/10 shadow-lg"
-                        : "bg-gradient-to-b from-black/90 via-black/50 to-transparent"
+                    ? "bg-zinc-950/90 backdrop-blur-md border-b border-white/10 shadow-lg"
+                    : "bg-gradient-to-b from-black/90 via-black/50 to-transparent"
                     }`}
             >
                 <div className="flex items-center justify-between">
@@ -100,13 +100,14 @@ export function Navbar() {
 
                     {/* Hành động bên phải */}
                     <div className="flex items-center gap-3 sm:gap-4">
+
                         <SearchBarDropdown />
 
                         <button
                             onClick={() => setVipModalOpen(true)}
                             className={`hidden sm:inline-flex items-center gap-1.5 font-extrabold text-xs px-3.5 py-2 rounded transition cursor-pointer shrink-0 ${isVip
-                                    ? "border border-amber-400/50 bg-amber-400/15 text-amber-300 hover:bg-amber-400/25"
-                                    : "bg-amber-400 hover:bg-amber-300 text-black"
+                                ? "border border-amber-400/50 bg-amber-400/15 text-amber-300 hover:bg-amber-400/25"
+                                : "bg-amber-400 hover:bg-amber-300 text-black"
                                 }`}
                         >
                             <Crown className="h-3.5 w-3.5 fill-current" />

@@ -1,0 +1,7 @@
+export function formatAccountDate(value) {
+    if (!value) return "";
+    return new Intl.DateTimeFormat("vi-VN", {
+        dateStyle: "medium",
+        timeStyle: "short",
+    }).format(new Date(value));
+}

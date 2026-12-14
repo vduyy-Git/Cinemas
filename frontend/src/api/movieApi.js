@@ -36,7 +36,7 @@ export const movieApi = {
     },
 
     // Endpoint /phim trả trực tiếp { movie, episodes }, đúng cấu trúc WatchPage cần.
-    // Dùng API v1 làm dự phòng cho phim chưa có hoặc lỗi trên endpoint cũ.
+
     getMovieDetail: async (slug) => {
         try {
             const response = await axios.get(`${BASE_URL}/phim/${encodeURIComponent(slug)}`);
